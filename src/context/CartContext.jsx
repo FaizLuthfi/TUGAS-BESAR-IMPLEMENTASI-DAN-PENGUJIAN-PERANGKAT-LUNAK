@@ -1,7 +1,6 @@
 // src/context/CartContext.jsx
 import { createContext, useCallback, useEffect, useMemo, useState } from "react";
-import { STORAGE_KEYS } from "../models/constant";
-import { PAYMENT_METHOD } from "../models/constant";
+import { STORAGE_KEYS, PAYMENT_METHOD, DELIVERY_FEE } from "../models/constants";
 import { calculateSubTotal } from "../models/OrderItem";
 import { readJSON, writeJSON } from "../services/storage";
 import { orderService } from "../services/orderService";
@@ -48,7 +47,7 @@ export function CartProvider({ children }) {
   );
 
   const addToCart = useCallback(
-    (menu, quantity = 1) => {
+    (menu, quantity = 1, note = "") => {
       if (!menu || menu.stock <= 0) return { ok: false, message: "Menu sedang habis" };
       const existing = items.find((i) => i.menuId === menu.menuId);
       const currentQty = existing ? existing.quantity : 0;
@@ -58,7 +57,12 @@ export function CartProvider({ children }) {
       const next = existing
         ? items.map((i) =>
             i.menuId === menu.menuId
-              ? { ...i, quantity: nextQty, subTotal: calculateSubTotal(i.price, nextQty) }
+              ? {
+                  ...i,
+                  quantity: nextQty,
+                  note: note ? note : i.note || "",
+                  subTotal: calculateSubTotal(i.price, nextQty),
+                }
               : i
           )
         : [
@@ -68,6 +72,8 @@ export function CartProvider({ children }) {
               menuName: menu.name,
               price: menu.price,
               emoji: menu.emoji,
+              imageUrl: menu.imageUrl || "",
+              note: note || "",
               quantity,
               subTotal: calculateSubTotal(menu.price, quantity),
             },
@@ -98,6 +104,15 @@ export function CartProvider({ children }) {
     [items, commit]
   );
 
+  const updateNote = useCallback(
+    (menuId, note) => {
+      commit(
+        items.map((i) => (i.menuId === menuId ? { ...i, note } : i))
+      );
+    },
+    [items, commit]
+  );
+
   const removeFromCart = useCallback(
     (menuId) => commit(items.filter((i) => i.menuId !== menuId)),
     [items, commit]
@@ -106,7 +121,9 @@ export function CartProvider({ children }) {
   const clearCart = useCallback(() => commit([]), [commit]);
 
   const totalItems = useMemo(() => items.reduce((s, i) => s + i.quantity, 0), [items]);
-  const totalPrice = useMemo(() => items.reduce((s, i) => s + i.subTotal, 0), [items]);
+  const subtotalPrice = useMemo(() => items.reduce((s, i) => s + i.subTotal, 0), [items]);
+  const deliveryFee = items.length > 0 ? DELIVERY_FEE : 0;
+  const totalPrice = subtotalPrice + deliveryFee;
 
   const placeOrder = useCallback(
     async ({ deliveryAddress, paymentMethod = PAYMENT_METHOD.QRIS }) => {
@@ -120,7 +137,7 @@ export function CartProvider({ children }) {
           paymentMethod,
         });
         commit([]);
-        return { ok: true, order: res.data, message: "Pesanan Berhasil Dibuat" };
+        return { ok: true, order: res.data, message: "Pesanan Berhasil Dibuat!" };
       } catch (e) {
         const message =
           e.code === "NETWORK_ERROR" ? "Gagal memproses pesanan" : e.message;
@@ -136,15 +153,31 @@ export function CartProvider({ children }) {
     () => ({
       items,
       totalItems,
+      subtotalPrice,
+      deliveryFee,
       totalPrice,
       placing,
       addToCart,
       updateQuantity,
+      updateNote,
       removeFromCart,
       clearCart,
       placeOrder,
     }),
-    [items, totalItems, totalPrice, placing, addToCart, updateQuantity, removeFromCart, clearCart, placeOrder]
+    [
+      items,
+      totalItems,
+      subtotalPrice,
+      deliveryFee,
+      totalPrice,
+      placing,
+      addToCart,
+      updateQuantity,
+      updateNote,
+      removeFromCart,
+      clearCart,
+      placeOrder,
+    ]
   );
 
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;

@@ -3,7 +3,7 @@ import { createContext, useCallback, useEffect, useMemo, useState } from "react"
 import { authService } from "../services/authService";
 import { resetService } from "../services/resetService";
 import { ensureSeeded } from "../services/storage";
-import { ROLES } from "../models/constant";
+import { ROLES } from "../models/constants";
 
 export const AuthContext = createContext(null);
 

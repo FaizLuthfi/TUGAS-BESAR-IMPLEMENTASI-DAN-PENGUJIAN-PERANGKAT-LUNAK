@@ -1,6 +1,6 @@
 // src/services/resetService.js
 import { seedAll, removeKey } from "./storage";
-import { STORAGE_KEYS } from "../models/constant";
+import { STORAGE_KEYS } from "../models/constants";
 export const resetService = {
   resetToSeed() {
     removeKey(STORAGE_KEYS.session);

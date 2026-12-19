@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "../hooks/useAuth";
 import { homePath } from "../utils/routes";
-import { ROLES } from "../models/constant";
+import { ROLES } from "../models/constants";
 
 const EMPTY = { username: "", password: "", email: "", phone: "" };
 

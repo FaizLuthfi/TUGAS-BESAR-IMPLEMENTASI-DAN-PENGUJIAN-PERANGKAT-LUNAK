@@ -14,7 +14,7 @@ export default function ToastContainer() {
   const open = (n) => {
     markRead(n.notifId);
     dismissToast(n.notifId);
-    navigate(isEmployee ? "/pegawai/pesanan-masuk" : "/status");
+    navigate(isEmployee ? "/pegawai/notifikasi" : "/status");
   };
 
   return (

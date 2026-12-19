@@ -1,6 +1,6 @@
 // src/pages/customer/OrderHistoryPage.jsx
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import {
   AlertCircle,
   CheckCircle2,
@@ -10,18 +10,22 @@ import {
   Loader2,
   MessageSquare,
   RefreshCw,
+  RotateCcw,
   Star,
   WifiOff,
 } from "lucide-react";
 import { orderService } from "../../services/orderService";
+import { menuService } from "../../services/menuService";
 import { feedbackService } from "../../services/feedbackService";
 import { ORDER_STATUS, STORAGE_KEYS } from "../../models/constants";
 import { getCurrentStatus } from "../../models/Order";
 import { useAsync } from "../../hooks/useAsync";
 import { useAuth } from "../../hooks/useAuth";
+import { useCart } from "../../hooks/useCart";
 import { useLiveRefresh } from "../../hooks/useLiveRefresh";
 import EmptyState from "../../components/EmptyState";
 import Modal from "../../components/Modal";
+import PaymentStatusBadge from "../../components/PaymentStatusBadge";
 import StatusBadge from "../../components/StatusBadge";
 import { formatDateTime, formatRupiah } from "../../utils/format";
 
@@ -43,6 +47,8 @@ function Stars({ value, size = "h-4 w-4" }) {
 
 export default function OrderHistoryPage() {
   const { user } = useAuth();
+  const cart = useCart();
+  const navigate = useNavigate();
   const orders = useAsync(
     () => orderService.getHistoryByCustomer(user.customerId),
     [user.customerId],
@@ -53,6 +59,9 @@ export default function OrderHistoryPage() {
     [user.customerId],
     { refreshOn: [STORAGE_KEYS.feedbacks] }
   );
+  const menus = useAsync(() => menuService.getAll(), [], {
+    refreshOn: [STORAGE_KEYS.menus],
+  });
   useLiveRefresh(orders.reload, 6000);
   useLiveRefresh(feedbacks.reload, 10000);
 
@@ -97,6 +106,10 @@ export default function OrderHistoryPage() {
 
   const submit = async () => {
     setFormError("");
+    if (!message.trim()) {
+      setFormError("Ulasan tidak boleh kosong.");
+      return;
+    }
     setSubmitting(true);
     try {
       await feedbackService.create({
@@ -106,7 +119,7 @@ export default function OrderHistoryPage() {
         message,
       });
       setTarget(null);
-      setNotice("Terima kasih atas ulasannya");
+      setNotice("Terima kasih atas ulasannya.");
       feedbacks.reload(true);
     } catch (e) {
       setFormError(e.message);
@@ -115,10 +128,43 @@ export default function OrderHistoryPage() {
     }
   };
 
+  const handleReorder = (order) => {
+    const menuList = menus.data || [];
+    const added = [];
+    const skipped = [];
+    for (const oi of order.items) {
+      const m = menuList.find((x) => x.menuId === oi.menuId || x.name === oi.menuName);
+      if (!m || m.stock <= 0) {
+        skipped.push(oi.menuName);
+        continue;
+      }
+      const qtyToAdd = Math.min(oi.quantity, m.stock);
+      const res = cart.addToCart(m, qtyToAdd, oi.note || "");
+      if (res.ok) {
+        added.push(m.name);
+        if (qtyToAdd < oi.quantity) {
+          skipped.push(`${m.name} (dibatasi stok ${m.stock})`);
+        }
+      } else {
+        skipped.push(`${m.name} (${res.message})`);
+      }
+    }
+    if (added.length === 0) {
+      setNotice(`Semua menu pada pesanan ${order.orderId} sedang habis atau tidak tersedia.`);
+      return;
+    }
+    if (skipped.length > 0) {
+      window.alert(
+        `Beberapa item dilewati karena habis/stok terbatas: ${skipped.join(", ")}. Item tersedia telah dimasukkan ke keranjang.`
+      );
+    }
+    navigate("/keranjang");
+  };
+
   const shown = hover || rating;
 
   return (
-    <div className="min-h-[calc(100vh-4rem)] bg-amber-50">
+    <div className="min-h-[calc(100vh-4rem)] bg-amber-50 pb-20 lg:pb-0">
       <div className="mx-auto max-w-4xl px-4 py-6">
         <div className="mb-5">
           <h1 className="text-2xl font-extrabold text-stone-900">Riwayat Pesanan</h1>
@@ -235,9 +281,10 @@ export default function OrderHistoryPage() {
                       </p>
 
                       <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-                        <p className="text-sm text-stone-500">
-                          {o.payment.method} · {o.payment.status}
-                        </p>
+                        <div className="flex items-center gap-2 text-sm text-stone-500">
+                          <span>{o.payment.method}</span>
+                          <PaymentStatusBadge status={o.payment.status} />
+                        </div>
                         <p className="text-base font-extrabold text-amber-800">
                           {formatRupiah(o.totalPrice)}
                         </p>
@@ -281,16 +328,27 @@ export default function OrderHistoryPage() {
                           {isOpen ? "Sembunyikan detail" : "Lihat detail"}
                         </button>
 
-                        {st === ORDER_STATUS.SELESAI && !fb && (
+                        <div className="flex flex-wrap items-center gap-2">
                           <button
                             type="button"
-                            onClick={() => openForm(o)}
-                            className="flex items-center gap-2 rounded-lg bg-amber-700 px-4 py-2 text-sm font-bold text-white hover:bg-amber-800"
+                            onClick={() => handleReorder(o)}
+                            className="flex items-center gap-1.5 rounded-lg border border-amber-600 bg-white px-3.5 py-2 text-xs font-bold text-amber-800 hover:bg-amber-50"
                           >
-                            <MessageSquare className="h-4 w-4" />
-                            Beri Rating & Ulasan
+                            <RotateCcw className="h-3.5 w-3.5" />
+                            Pesan Ulang
                           </button>
-                        )}
+
+                          {st === ORDER_STATUS.SELESAI && !fb && (
+                            <button
+                              type="button"
+                              onClick={() => openForm(o)}
+                              className="flex items-center gap-2 rounded-lg bg-amber-700 px-4 py-2 text-xs font-bold text-white hover:bg-amber-800"
+                            >
+                              <MessageSquare className="h-4 w-4" />
+                              Beri Rating & Ulasan
+                            </button>
+                          )}
+                        </div>
                       </div>
                     </li>
                   );

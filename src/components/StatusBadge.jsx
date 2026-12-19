@@ -1,4 +1,4 @@
-import { ORDER_STATUS } from "../models/constant";
+import { ORDER_STATUS } from "../models/constants";
 // src/components/StatusBadge.jsx
 const STYLES = {
   [ORDER_STATUS.MENUNGGU]: "bg-yellow-100 text-yellow-800 ring-yellow-200",

@@ -8,8 +8,8 @@ import { createOrderStatus } from "./OrderStatus";
 import { createPayment } from "./Payment";
 import { createOrder } from "./Order";
 import { createFeedback } from "./Feedback";
-import { ORDER_STATUS } from "./constant";
-import { PAYMENT_METHOD } from "./constant";
+import { ORDER_STATUS } from "./constants";
+import { PAYMENT_METHOD } from "./constants";
 
 const daysAgo = (d) => new Date(Date.now() - d * 86400000).toISOString();
 

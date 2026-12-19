@@ -1,40 +1,55 @@
 // src/pages/customer/OrderStatusPage.jsx
-import { useState } from "react";
-import { Link } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import {
   ChefHat,
-  ClipboardCheck,
   Clock,
   History,
   MapPin,
   PackageCheck,
+  QrCode,
   RefreshCw,
   Truck,
   Wallet,
   WifiOff,
 } from "lucide-react";
 import { orderService } from "../../services/orderService";
-import { ORDER_STATUS, ORDER_STATUS_FLOW, STORAGE_KEYS } from "../../models/constants";
+import {
+  CUSTOMER_STATUS_FLOW,
+  ORDER_STATUS,
+  PAYMENT_METHOD,
+  PAYMENT_STATUS,
+  STORAGE_KEYS,
+} from "../../models/constants";
 import { getCurrentStatus } from "../../models/Order";
 import { useAsync } from "../../hooks/useAsync";
 import { useAuth } from "../../hooks/useAuth";
 import { useLiveRefresh } from "../../hooks/useLiveRefresh";
 import EmptyState from "../../components/EmptyState";
+import PaymentStatusBadge from "../../components/PaymentStatusBadge";
+import QrPaymentModal from "../../components/QrPaymentModal";
 import StatusBadge from "../../components/StatusBadge";
 import { formatDateTime, formatRupiah } from "../../utils/format";
 
 const STEP_ICONS = {
-  [ORDER_STATUS.DITERIMA]: ClipboardCheck,
   [ORDER_STATUS.DIPROSES]: ChefHat,
   [ORDER_STATUS.DIKIRIM]: Truck,
   [ORDER_STATUS.SELESAI]: PackageCheck,
 };
 
+function mapToCustomerStep(status) {
+  if (status === ORDER_STATUS.MENUNGGU || status === ORDER_STATUS.DITERIMA || status === ORDER_STATUS.DIPROSES) {
+    return ORDER_STATUS.DIPROSES;
+  }
+  return status;
+}
+
 function Stepper({ current }) {
-  const idx = ORDER_STATUS_FLOW.indexOf(current);
+  const mapped = mapToCustomerStep(current);
+  const idx = CUSTOMER_STATUS_FLOW.indexOf(mapped);
   return (
     <ol className="flex items-start">
-      {ORDER_STATUS_FLOW.map((s, i) => {
+      {CUSTOMER_STATUS_FLOW.map((s, i) => {
         const Icon = STEP_ICONS[s];
         const done = i <= idx;
         const active = i === idx;
@@ -76,16 +91,29 @@ export default function OrderStatusPage() {
     { refreshOn: [STORAGE_KEYS.orders] }
   );
   useLiveRefresh(reload, 4000);
+  const [searchParams] = useSearchParams();
   const [selectedId, setSelectedId] = useState(null);
+  const [qrOrder, setQrOrder] = useState(null);
+
+  useEffect(() => {
+    const fromQuery = searchParams.get("order");
+    if (fromQuery) setSelectedId(fromQuery);
+  }, [searchParams]);
 
   const list = data
     ? [...data].sort((a, b) => b.orderDate.localeCompare(a.orderDate))
     : [];
-  const selected = list.find((o) => o.orderId === selectedId) || list[0];
+  const selected =
+    list.find((o) => String(o.orderId) === String(selectedId)) || list[0];
   const current = selected ? getCurrentStatus(selected) : null;
+  const canPayQr =
+    selected &&
+    selected.payment.method === PAYMENT_METHOD.QRIS &&
+    selected.payment.status === PAYMENT_STATUS.BELUM_BAYAR &&
+    current !== ORDER_STATUS.DIBATALKAN;
 
   return (
-    <div className="min-h-[calc(100vh-4rem)] bg-amber-50">
+    <div className="min-h-[calc(100vh-4rem)] bg-amber-50 pb-20 lg:pb-0">
       <div className="mx-auto max-w-6xl px-4 py-6">
         <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
           <div>
@@ -212,13 +240,24 @@ export default function OrderStatusPage() {
                 </h3>
                 <ul className="divide-y divide-stone-100 rounded-xl border border-stone-200">
                   {selected.items.map((it) => (
-                    <li key={it.itemId} className="flex items-center justify-between px-4 py-2.5 text-sm">
-                      <span className="text-stone-800">
-                        {it.menuName} <span className="text-stone-400">× {it.quantity}</span>
-                      </span>
+                    <li key={it.itemId} className="flex items-start justify-between px-4 py-2.5 text-sm">
+                      <div>
+                        <span className="text-stone-800">
+                          {it.menuName} <span className="text-stone-400">× {it.quantity}</span>
+                        </span>
+                        {it.note && (
+                          <p className="text-xs italic text-stone-500">Catatan: {it.note}</p>
+                        )}
+                      </div>
                       <span className="font-semibold text-stone-900">{formatRupiah(it.subTotal)}</span>
                     </li>
                   ))}
+                  {selected.deliveryFee > 0 && (
+                    <li className="flex items-center justify-between px-4 py-2 text-xs text-stone-500">
+                      <span>Ongkir</span>
+                      <span>{formatRupiah(selected.deliveryFee)}</span>
+                    </li>
+                  )}
                   <li className="flex items-center justify-between bg-amber-50 px-4 py-3 text-sm font-extrabold">
                     <span>Total</span>
                     <span className="text-amber-800">{formatRupiah(selected.totalPrice)}</span>
@@ -236,11 +275,22 @@ export default function OrderStatusPage() {
                 </div>
                 <div className="flex items-start gap-3 rounded-xl bg-stone-50 p-3 text-sm">
                   <Wallet className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
-                  <div>
+                  <div className="flex-1">
                     <p className="text-xs font-semibold uppercase text-stone-500">Pembayaran</p>
-                    <p className="text-stone-800">
-                      {selected.payment.method} · {selected.payment.status}
-                    </p>
+                    <div className="mt-1 flex flex-wrap items-center gap-2">
+                      <span className="font-semibold text-stone-800">{selected.payment.method}</span>
+                      <PaymentStatusBadge status={selected.payment.status} />
+                    </div>
+                    {canPayQr && (
+                      <button
+                        type="button"
+                        onClick={() => setQrOrder(selected)}
+                        className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-700"
+                      >
+                        <QrCode className="h-3.5 w-3.5" />
+                        Bayar QRIS Sekarang
+                      </button>
+                    )}
                   </div>
                 </div>
               </div>
@@ -267,6 +317,15 @@ export default function OrderStatusPage() {
           </div>
         )}
       </div>
+      <QrPaymentModal
+        open={!!qrOrder}
+        onClose={() => setQrOrder(null)}
+        order={qrOrder}
+        onPaid={() => {
+          setQrOrder(null);
+          reload(true);
+        }}
+      />
     </div>
   );
 }

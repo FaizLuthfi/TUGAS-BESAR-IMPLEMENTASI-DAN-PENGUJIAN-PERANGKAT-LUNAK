@@ -1,6 +1,7 @@
 // src/services/index.js
 export * from "./storage";
 export * from "./network";
+export * from "./api";
 export { authService } from "./authService";
 export { menuService } from "./menuService";
 export { materialService } from "./materialService";

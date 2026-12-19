@@ -17,6 +17,7 @@ import {
   Repeat,
   ShoppingCart,
   Trash2,
+  User,
   UtensilsCrossed,
   X,
 } from "lucide-react";
@@ -26,20 +27,25 @@ import { useNotifications } from "../hooks/useNotifications";
 import { homePath } from "../utils/routes";
 import { formatDateTime } from "../utils/format";
 import NetworkToggle from "./NetworkToggle";
-import { ROLES } from "../models/constant";
+import { ROLES } from "../models/constants";
 
 const CUSTOMER_LINKS = [
   { to: "/menu", label: "Menu", icon: UtensilsCrossed },
   { to: "/status", label: "Status Pesanan", icon: ListOrdered },
+  { to: "/notifikasi", label: "Notifikasi", icon: Bell },
   { to: "/riwayat", label: "Riwayat", icon: History },
+  { to: "/akun", label: "Akun", icon: User },
 ];
 
 const EMPLOYEE_LINKS = [
   { to: "/pegawai", label: "Dashboard", icon: LayoutDashboard, end: true },
   { to: "/pegawai/pesanan-masuk", label: "Pesanan Masuk", icon: Inbox },
-  { to: "/pegawai/pesanan", label: "Daftar Pesanan", icon: ClipboardList },
-  { to: "/pegawai/stok", label: "Stok Bahan", icon: Boxes },
-  { to: "/pegawai/menu-baru", label: "Tambah Menu", icon: PackagePlus },
+  { to: "/pegawai/pesanan", label: "Pesanan", icon: ClipboardList },
+  { to: "/pegawai/notifikasi", label: "Notifikasi", icon: Bell },
+  { to: "/pegawai/stok", label: "Stok", icon: Boxes },
+  { to: "/pegawai/riwayat", label: "Riwayat", icon: History },
+  { to: "/pegawai/menu", label: "Menu", icon: PackagePlus },
+  { to: "/pegawai/akun", label: "Akun", icon: User },
 ];
 
 export default function Navbar() {
@@ -98,7 +104,11 @@ export default function Navbar() {
   const openNotif = (n) => {
     markRead(n.notifId);
     setBellOpen(false);
-    navigate(isEmployee ? "/pegawai/pesanan-masuk" : "/status");
+    if (isEmployee) {
+      navigate("/pegawai/notifikasi");
+    } else {
+      navigate(n.orderId ? `/status?order=${encodeURIComponent(n.orderId)}` : "/notifikasi");
+    }
   };
 
   const linkClass = ({ isActive }) =>
@@ -136,7 +146,7 @@ export default function Navbar() {
           {isCustomer && (
             <button
               type="button"
-              onClick={() => navigate("/menu", { state: { openCart: true } })}
+              onClick={() => navigate("/keranjang")}
               className={`relative rounded-full p-2 ${theme.btn}`}
               aria-label="Keranjang"
             >

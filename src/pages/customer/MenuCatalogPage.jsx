@@ -19,10 +19,8 @@ import {
 } from "lucide-react";
 import { menuService } from "../../services/menuService";
 import { orderService } from "../../services/orderService";
-import { LOW_STOCK_THRESHOLD } from "../../models/constant";
-import { ORDER_STATUS } from "../../models/constant";
-import { PAYMENT_METHOD } from "../../models/constant";
-import { STORAGE_KEYS } from "../../models/constant";
+import { LOW_STOCK_THRESHOLD, ACTIVE_STATUSES, ORDER_STATUS, PAYMENT_METHOD, STORAGE_KEYS } from "../../models/constants";
+import { getCurrentStatus } from "../../models/Order";
 import { useAsync } from "../../hooks/useAsync";
 import { useAuth } from "../../hooks/useAuth";
 import { useCart } from "../../hooks/useCart";
@@ -55,10 +53,18 @@ function MenuCard({ menu, inCartQty, onAdd, recommended = false }) {
         soldOut ? "border-stone-200 opacity-70" : recommended ? "border-amber-300" : "border-stone-200"
       }`}
     >
-      <div className="flex h-28 items-center justify-center bg-gradient-to-br from-amber-100 to-orange-100 text-6xl">
-        <span aria-hidden="true" className={soldOut ? "grayscale" : ""}>
-          {menu.emoji}
-        </span>
+      <div className="flex h-28 items-center justify-center overflow-hidden bg-gradient-to-br from-amber-100 to-orange-100 text-6xl">
+        {menu.imageUrl ? (
+          <img
+            src={menu.imageUrl}
+            alt={menu.name}
+            className={`h-full w-full object-cover ${soldOut ? "grayscale" : ""}`}
+          />
+        ) : (
+          <span aria-hidden="true" className={soldOut ? "grayscale" : ""}>
+            {menu.emoji}
+          </span>
+        )}
       </div>
       <div className="flex flex-1 flex-col p-4">
         <div className="flex items-start justify-between gap-2">
@@ -203,17 +209,49 @@ export default function MenuCatalogPage() {
     }
   };
 
+  const activeOrder = useMemo(() => {
+    const list = (orders.data || []).filter((o) => ACTIVE_STATUSES.includes(getCurrentStatus(o)));
+    if (list.length === 0) return null;
+    return [...list].sort((a, b) => b.orderDate.localeCompare(a.orderDate))[0];
+  }, [orders.data]);
+
   const offlineWithData = menus.error && menus.data;
 
   return (
-    <div className="min-h-[calc(100vh-4rem)] bg-amber-50">
+    <div className="min-h-[calc(100vh-4rem)] bg-amber-50 pb-20 lg:pb-0">
       <div className="mx-auto max-w-6xl px-4 py-6 pb-28">
         <div className="mb-5">
-          <h1 className="text-2xl font-extrabold text-stone-900">Menu Warkop99</h1>
+          <h1 className="text-2xl font-extrabold text-stone-900 sm:text-3xl">What are you Craving?</h1>
           <p className="text-sm text-stone-500">
             Ketersediaan stok diperbarui otomatis. Pilih menu favoritmu dan pesan sekarang.
           </p>
         </div>
+
+        {activeOrder && (
+          <button
+            type="button"
+            onClick={() => navigate(`/status?order=${encodeURIComponent(activeOrder.orderId)}`)}
+            className="mb-5 flex w-full items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-600 px-4 py-3 text-left text-white shadow-md transition hover:bg-emerald-700"
+          >
+            <div className="flex items-center gap-3">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/20 text-lg">
+                🛵
+              </span>
+              <div className="min-w-0">
+                <p className="truncate text-sm font-extrabold">
+                  {activeOrder.items[0]?.quantity} {activeOrder.items[0]?.menuName}
+                  {activeOrder.items.length > 1 ? ` +${activeOrder.items.length - 1} menu` : ""} sedang diproses
+                </p>
+                <p className="text-xs text-emerald-100">
+                  {activeOrder.orderId} · Status: {getCurrentStatus(activeOrder)}
+                </p>
+              </div>
+            </div>
+            <span className="shrink-0 rounded-full bg-white px-3 py-1 text-xs font-bold text-emerald-700">
+              Lihat Status
+            </span>
+          </button>
+        )}
 
         {offlineWithData && (
           <div className="mb-4 flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-700">
@@ -265,7 +303,7 @@ export default function MenuCatalogPage() {
               <section className="mb-8">
                 <div className="mb-3 flex items-center gap-2">
                   <Sparkles className="h-5 w-5 text-amber-600" />
-                  <h2 className="text-lg font-bold text-stone-900">Rekomendasi Untukmu</h2>
+                  <h2 className="text-lg font-bold text-stone-900">Your Foodprints</h2>
                 </div>
                 <p className="mb-3 text-sm text-stone-500">
                   Berdasarkan menu yang paling sering kamu pesan.
@@ -351,8 +389,8 @@ export default function MenuCatalogPage() {
 
       <button
         type="button"
-        onClick={() => setCartOpen(true)}
-        className="fixed bottom-5 right-5 z-40 flex items-center gap-2 rounded-full bg-amber-700 px-5 py-3.5 font-bold text-white shadow-xl transition hover:bg-amber-800"
+        onClick={() => navigate("/keranjang")}
+        className="fixed bottom-20 right-5 z-40 flex items-center gap-2 rounded-full bg-amber-700 px-5 py-3.5 font-bold text-white shadow-xl transition hover:bg-amber-800 lg:bottom-5"
       >
         <ShoppingCart className="h-5 w-5" />
         <span className="hidden sm:inline">Keranjang</span>
@@ -471,7 +509,7 @@ export default function MenuCatalogPage() {
                       </button>
                     </div>
                     {over && (
-                      <p className="mt-1 flex items-center gap-1 pl-15 text-xs font-medium text-red-600">
+                      <p className="mt-1 flex items-center gap-1 pl-14 text-xs font-medium text-red-600">
                         <AlertTriangle className="h-3.5 w-3.5" />
                         Stok tersisa {stock}. Kurangi jumlah pesanan.
                       </p>

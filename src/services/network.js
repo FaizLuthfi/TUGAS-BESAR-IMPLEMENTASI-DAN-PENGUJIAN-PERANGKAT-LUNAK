@@ -1,6 +1,6 @@
 // src/services/network.js
 import { readJSON, writeJSON } from "./storage";
-import { STORAGE_KEYS } from "../models/constant";
+import { STORAGE_KEYS } from "../models/constants";
 
 export const isNetworkFailing = () => readJSON(STORAGE_KEYS.network, false) === true;
 
