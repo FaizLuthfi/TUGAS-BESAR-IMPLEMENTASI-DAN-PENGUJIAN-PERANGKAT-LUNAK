@@ -1,4 +1,5 @@
 // src/pages/LoginPage.jsx
+import { USE_MOCK } from "../services/api";
 import { useState } from "react";
 import { Navigate, useLocation } from "react-router-dom";
 import {
@@ -113,7 +114,7 @@ export default function LoginPage() {
             </li>
           </ul>
         </div>
-        <p className="text-xs text-amber-100/50">Simulasi frontend · data tersimpan di localStorage</p>
+        <p className="text-xs text-amber-100/50">{USE_MOCK ? "Mode simulasi · data tersimpan di localStorage" : "Terhubung ke backend Flask"}</p>
       </section>
 
       <section className="flex flex-1 items-center justify-center px-4 py-10">

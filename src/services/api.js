@@ -5,8 +5,9 @@ export const API_BASE_URL = (
   import.meta.env.VITE_API_URL || "http://localhost:5000"
 ).replace(/\/+$/, "");
 
-// Default false -> terhubung ke backend Flask. Set VITE_USE_MOCK=true untuk mode mock localStorage.
-export const USE_MOCK = String(import.meta.env.VITE_USE_MOCK || "false").toLowerCase() === "true";
+// Default true -> mode mock localStorage (tanpa backend, langsung jalan dengan `npm run dev`).
+// Set VITE_USE_MOCK=false di file .env untuk terhubung ke backend Flask.
+export const USE_MOCK = String(import.meta.env.VITE_USE_MOCK ?? "true").toLowerCase() !== "false";
 
 export function emitRefresh(key = "*") {
   window.dispatchEvent(new CustomEvent("wk99:storage", { detail: { key } }));
@@ -30,7 +31,11 @@ export async function apiRequest(path, options = {}) {
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });
   } catch {
-    throw new ApiError("Koneksi terputus", 503, "NETWORK_ERROR");
+    throw new ApiError(
+      `Koneksi terputus. Backend tidak dapat dihubungi di ${API_BASE_URL}. Jalankan backend Flask, atau set VITE_USE_MOCK=true di .env`,
+      503,
+      "NETWORK_ERROR"
+    );
   }
 
   let payload = null;
