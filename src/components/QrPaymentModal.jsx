@@ -63,7 +63,7 @@ export default function QrPaymentModal({ open, onClose, order, onPaid }) {
     <Modal
       open={open}
       onClose={() => !paying && onClose?.()}
-      title="Pembayaran QRIS (Simulasi)"
+      title="Pembayaran QRIS"
       maxWidth="max-w-md"
       footer={
         <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
@@ -103,10 +103,6 @@ export default function QrPaymentModal({ open, onClose, order, onPaid }) {
       }
     >
       <div className="space-y-4 text-center">
-        <div className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-800">
-          <ShieldAlert className="h-3.5 w-3.5" />
-          Simulasi pembayaran, bukan QRIS asli
-        </div>
 
         <div className="rounded-xl bg-stone-50 p-3 text-sm">
           <p className="text-xs text-stone-500">ID Pesanan</p>

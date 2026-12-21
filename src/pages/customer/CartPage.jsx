@@ -259,11 +259,10 @@ export default function CartPage() {
                       key={m}
                       type="button"
                       onClick={() => setPayment(m)}
-                      className={`flex items-center justify-center gap-2 rounded-lg border px-3 py-2.5 text-sm font-semibold transition ${
-                        payment === m
+                      className={`flex items-center justify-center gap-2 rounded-lg border px-3 py-2.5 text-sm font-semibold transition ${payment === m
                           ? "border-amber-600 bg-amber-50 text-amber-800"
                           : "border-stone-300 text-stone-600 hover:bg-stone-50"
-                      }`}
+                        }`}
                     >
                       <Icon className="h-4 w-4" />
                       {m}
@@ -272,7 +271,7 @@ export default function CartPage() {
                 </div>
                 <p className="mt-2 rounded-lg bg-stone-50 px-3 py-2 text-xs text-stone-500">
                   {payment === PAYMENT_METHOD.QRIS
-                    ? "Simulasi pembayaran, bukan QRIS asli. Setelah pesanan dibuat, kode QR simulasi akan ditampilkan dan status pembayaran mulai sebagai Belum Dibayar."
+                    ? "Setelah pesanan dibuat, kode QR akan ditampilkan dan status pembayaran mulai sebagai Belum Dibayar."
                     : "Bayar tunai langsung kepada kurir saat pesanan tiba. Status pembayaran menjadi Lunas setelah ditandai oleh pegawai."}
                 </p>
               </div>
@@ -349,7 +348,7 @@ export default function CartPage() {
                   className="flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-emerald-700"
                 >
                   <QrCode className="h-4 w-4" />
-                  Bayar QRIS (Simulasi)
+                  Bayar QRIS
                 </button>
               )}
               <button

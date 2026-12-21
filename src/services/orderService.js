@@ -110,10 +110,10 @@ const consumeStock = (cartItems) => {
     }
     return used > 0
       ? {
-          ...mat,
-          quantity: Math.max(0, mat.quantity - used),
-          lastUpdated: new Date().toISOString(),
-        }
+        ...mat,
+        quantity: Math.max(0, mat.quantity - used),
+        lastUpdated: new Date().toISOString(),
+      }
       : mat;
   });
 
@@ -368,7 +368,7 @@ export const orderService = {
           ],
           payment:
             newStatus === ORDER_STATUS.DIBATALKAN &&
-            orders[idx].payment.status === PAYMENT_STATUS.BELUM_BAYAR
+              orders[idx].payment.status === PAYMENT_STATUS.BELUM_BAYAR
               ? { ...orders[idx].payment, status: PAYMENT_STATUS.DIBATALKAN }
               : orders[idx].payment,
         };
@@ -425,7 +425,7 @@ export const orderService = {
           title: "Pembayaran Dikonfirmasi",
           message:
             actor === "customer"
-              ? `Pembayaran simulasi QRIS untuk pesanan ${updated.orderId} telah dikonfirmasi lunas.`
+              ? `Pembayaran QRIS untuk pesanan ${updated.orderId} telah dikonfirmasi lunas.`
               : `Pembayaran untuk pesanan ${updated.orderId} telah ditandai lunas oleh pegawai.`,
           orderId: updated.orderId,
         });

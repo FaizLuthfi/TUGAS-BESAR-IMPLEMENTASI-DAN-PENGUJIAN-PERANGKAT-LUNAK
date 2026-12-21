@@ -49,9 +49,8 @@ function MenuCard({ menu, inCartQty, onAdd, recommended = false }) {
   const reachedMax = inCartQty >= menu.stock;
   return (
     <article
-      className={`flex flex-col overflow-hidden rounded-2xl border bg-white shadow-sm transition hover:shadow-md ${
-        soldOut ? "border-stone-200 opacity-70" : recommended ? "border-amber-300" : "border-stone-200"
-      }`}
+      className={`flex flex-col overflow-hidden rounded-2xl border bg-white shadow-sm transition hover:shadow-md ${soldOut ? "border-stone-200 opacity-70" : recommended ? "border-amber-300" : "border-stone-200"
+        }`}
     >
       <div className="flex h-28 items-center justify-center overflow-hidden bg-gradient-to-br from-amber-100 to-orange-100 text-6xl">
         {menu.imageUrl ? (
@@ -262,9 +261,8 @@ export default function MenuCatalogPage() {
 
         {notice && (
           <div
-            className={`fixed bottom-24 left-1/2 z-40 -translate-x-1/2 rounded-full px-5 py-2.5 text-sm font-semibold shadow-lg ${
-              notice.type === "success" ? "bg-stone-900 text-white" : "bg-red-600 text-white"
-            }`}
+            className={`fixed bottom-24 left-1/2 z-40 -translate-x-1/2 rounded-full px-5 py-2.5 text-sm font-semibold shadow-lg ${notice.type === "success" ? "bg-stone-900 text-white" : "bg-red-600 text-white"
+              }`}
             role="status"
           >
             {notice.text}
@@ -343,11 +341,10 @@ export default function MenuCatalogPage() {
                       key={c}
                       type="button"
                       onClick={() => setCategory(c)}
-                      className={`rounded-full px-4 py-1.5 text-sm font-semibold transition ${
-                        category === c
+                      className={`rounded-full px-4 py-1.5 text-sm font-semibold transition ${category === c
                           ? "bg-amber-700 text-white"
                           : "bg-white text-stone-600 ring-1 ring-stone-300 hover:bg-stone-50"
-                      }`}
+                        }`}
                     >
                       {c}
                     </button>
@@ -544,11 +541,10 @@ export default function MenuCatalogPage() {
                     key={m}
                     type="button"
                     onClick={() => setPayment(m)}
-                    className={`flex items-center justify-center gap-2 rounded-lg border px-3 py-2.5 text-sm font-semibold transition ${
-                      payment === m
+                    className={`flex items-center justify-center gap-2 rounded-lg border px-3 py-2.5 text-sm font-semibold transition ${payment === m
                         ? "border-amber-600 bg-amber-50 text-amber-800"
                         : "border-stone-300 text-stone-600 hover:bg-stone-50"
-                    }`}
+                      }`}
                   >
                     <Icon className="h-4 w-4" />
                     {m}
@@ -559,7 +555,7 @@ export default function MenuCatalogPage() {
                 <div className="mt-3 flex items-center gap-4 rounded-xl border border-dashed border-stone-300 bg-stone-50 p-4">
                   <QrCode className="h-20 w-20 shrink-0 text-stone-800" />
                   <p className="text-xs text-stone-500">
-                    Simulasi QRIS: pindai kode ini lalu bayar sebesar{" "}
+                    QRIS: pindai kode ini lalu bayar sebesar{" "}
                     <b className="text-stone-800">{formatRupiah(cart.totalPrice)}</b>. Pembayaran otomatis
                     dianggap berhasil setelah pesanan dibuat.
                   </p>

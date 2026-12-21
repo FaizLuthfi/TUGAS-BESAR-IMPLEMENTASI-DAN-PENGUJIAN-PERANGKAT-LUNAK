@@ -9,10 +9,15 @@ import { homePath } from "./utils/routes";
 // Halaman Publik
 import LoginPage from "./pages/LoginPage";
 
+// Halaman Bersama (customer & pegawai)
+import AccountPage from "./pages/AccountPage";
+import NotificationsPage from "./pages/NotificationsPage";
+
 // Halaman Customer
 import MenuCatalogPage from "./pages/customer/MenuCatalogPage";
 import OrderStatusPage from "./pages/customer/OrderStatusPage";
 import OrderHistoryPage from "./pages/customer/OrderHistoryPage";
+import CartPage from "./pages/customer/CartPage";
 
 // Halaman Pegawai
 import EmployeeDashboardPage from "./pages/employee/EmployeeDashboardPage";
@@ -20,6 +25,8 @@ import IncomingOrdersPage from "./pages/employee/IncomingOrdersPage";
 import OrderManagementPage from "./pages/employee/OrderManagementPage";
 import StockManagementPage from "./pages/employee/StockManagementPage";
 import AddMenuPage from "./pages/employee/AddMenuPage";
+import MenuManagementPage from "./pages/employee/MenuManagementPage";
+import EmployeeOrderHistoryPage from "./pages/employee/EmployeeOrderHistoryPage";
 
 function AppShell() {
   return (
@@ -51,6 +58,10 @@ export default function App() {
           <Route path="/menu" element={<MenuCatalogPage />} />
           <Route path="/status" element={<OrderStatusPage />} />
           <Route path="/riwayat" element={<OrderHistoryPage />} />
+          <Route path="/keranjang" element={<CartPage />} />
+          <Route path="/notifikasi" element={<NotificationsPage />} />
+          <Route path="/akun" element={<AccountPage />} />
+          <Route path="/cart" element={<Navigate to="/keranjang" replace />} />
           <Route path="/status-pesanan" element={<Navigate to="/status" replace />} />
           <Route path="/riwayat-pesanan" element={<Navigate to="/riwayat" replace />} />
         </Route>
@@ -64,6 +75,10 @@ export default function App() {
           <Route path="/pegawai/pesanan" element={<OrderManagementPage />} />
           <Route path="/pegawai/stok" element={<StockManagementPage />} />
           <Route path="/pegawai/menu-baru" element={<AddMenuPage />} />
+          <Route path="/pegawai/menu" element={<MenuManagementPage />} />
+          <Route path="/pegawai/riwayat" element={<EmployeeOrderHistoryPage />} />
+          <Route path="/pegawai/notifikasi" element={<NotificationsPage />} />
+          <Route path="/pegawai/akun" element={<AccountPage />} />
         </Route>
       </Route>
 
