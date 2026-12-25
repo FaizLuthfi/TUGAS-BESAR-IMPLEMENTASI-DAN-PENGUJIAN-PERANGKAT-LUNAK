@@ -27,6 +27,9 @@ python backend/app.py
 customer `customer` / `customer123` dan pegawai `pegawai` / `pegawai123`.
 **Ganti password atau hapus akun demo sebelum website dipakai sungguhan.**
 
+Setiap kali mengambil versi baru dengan `git pull`, jalankan lagi `python backend/seed.py` untuk
+memperbarui struktur tabel. Data yang sudah ada tidak dihapus.
+
 ## Menjalankan frontend
 
 ```

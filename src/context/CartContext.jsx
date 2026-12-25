@@ -118,6 +118,35 @@ export function CartProvider({ children }) {
     [items, commit]
   );
 
+  // Samakan nama, harga, dan foto di keranjang dengan menu terbaru (menu bisa diedit pegawai).
+  const syncMenus = useCallback(
+    (menuList) => {
+      let changed = false;
+      const next = items.map((i) => {
+        const m = menuList.find((x) => x.menuId === i.menuId);
+        if (
+          !m ||
+          (m.name === i.menuName &&
+            m.price === i.price &&
+            m.emoji === i.emoji &&
+            (m.imageUrl || "") === i.imageUrl)
+        )
+          return i;
+        changed = true;
+        return {
+          ...i,
+          menuName: m.name,
+          price: m.price,
+          emoji: m.emoji,
+          imageUrl: m.imageUrl || "",
+          subTotal: calculateSubTotal(m.price, i.quantity),
+        };
+      });
+      if (changed) commit(next);
+    },
+    [items, commit]
+  );
+
   const clearCart = useCallback(() => commit([]), [commit]);
 
   const totalItems = useMemo(() => items.reduce((s, i) => s + i.quantity, 0), [items]);
@@ -161,6 +190,7 @@ export function CartProvider({ children }) {
       updateQuantity,
       updateNote,
       removeFromCart,
+      syncMenus,
       clearCart,
       placeOrder,
     }),
@@ -175,6 +205,7 @@ export function CartProvider({ children }) {
       updateQuantity,
       updateNote,
       removeFromCart,
+      syncMenus,
       clearCart,
       placeOrder,
     ]

@@ -1,12 +1,13 @@
 // src/pages/employee/MenuManagementPage.jsx
 import { useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
   AlertCircle,
   ArrowLeft,
   CheckCircle2,
   Loader2,
   PackagePlus,
+  Pencil,
   RefreshCw,
   Trash2,
   UtensilsCrossed,
@@ -22,6 +23,7 @@ import { formatRupiah } from "../../utils/format";
 
 export default function MenuManagementPage() {
   const navigate = useNavigate();
+  const location = useLocation();
   const menus = useAsync(() => menuService.getAll(), [], {
     refreshOn: [STORAGE_KEYS.menus],
   });
@@ -30,7 +32,14 @@ export default function MenuManagementPage() {
   const [mode, setMode] = useState("choice"); // "choice" | "delete"
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState(null);
+  // Pesan sukses yang dibawa dari halaman edit menu.
+  const [notice, setNotice] = useState(
+    location.state?.notice ? { type: "success", text: location.state.notice } : null
+  );
+
+  useEffect(() => {
+    if (location.state?.notice) navigate(location.pathname, { replace: true, state: null });
+  }, [location.state, location.pathname, navigate]);
 
   useEffect(() => {
     if (!notice) return undefined;
@@ -71,7 +80,7 @@ export default function MenuManagementPage() {
             </Link>
             <div>
               <h1 className="text-2xl font-extrabold text-slate-900">Manajemen Menu</h1>
-              <p className="text-xs text-slate-500">Pilih aksi untuk menambah atau menghapus menu Warkop99.</p>
+              <p className="text-xs text-slate-500">Tambah, edit, atau hapus menu Warkop99.</p>
             </div>
           </div>
         </div>
@@ -209,10 +218,24 @@ export default function MenuManagementPage() {
                       </span>
                     </div>
                     <p className="mt-1 flex-1 text-xs text-slate-500">{m.description}</p>
+                    {m.available < m.stock && (
+                      <p className="mt-2 text-[11px] font-semibold text-amber-700">
+                        {m.available > 0
+                          ? `Bahan baku hanya cukup untuk ${m.available} porsi`
+                          : "Bahan baku habis: tampil Habis di customer"}
+                      </p>
+                    )}
                     <div className="mt-3 flex items-center justify-between gap-2">
                       <span className="text-sm font-extrabold text-emerald-700">
                         {formatRupiah(m.price)}
                       </span>
+                      <Link
+                        to={`/pegawai/menu/${m.menuId}/edit`}
+                        className="ml-auto inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-700 hover:bg-emerald-100"
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                        Edit
+                      </Link>
                       <button
                         type="button"
                         onClick={() => setDeleteTarget(m)}

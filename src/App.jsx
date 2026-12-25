@@ -74,7 +74,8 @@ export default function App() {
           <Route path="/pegawai/pesanan-masuk" element={<IncomingOrdersPage />} />
           <Route path="/pegawai/pesanan" element={<OrderManagementPage />} />
           <Route path="/pegawai/stok" element={<StockManagementPage />} />
-          <Route path="/pegawai/menu-baru" element={<AddMenuPage />} />
+          <Route path="/pegawai/menu-baru" element={<AddMenuPage key="tambah" />} />
+          <Route path="/pegawai/menu/:menuId/edit" element={<AddMenuPage key="edit" />} />
           <Route path="/pegawai/menu" element={<MenuManagementPage />} />
           <Route path="/pegawai/riwayat" element={<EmployeeOrderHistoryPage />} />
           <Route path="/pegawai/notifikasi" element={<NotificationsPage />} />
