@@ -8,11 +8,14 @@ routes.py — logika bisnis Warkop99:
   Feedback      : POST /api/feedback, GET /api/feedback, GET /api/feedback/summary
   Notifications : GET /api/notifications, PATCH /api/notifications/<id>/read,
                   POST /api/notifications/read-all, DELETE /api/notifications
+
+Semua route kecuali GET /api/menu wajib token. Identitas dan peran selalu diambil dari g.user
+(token), bukan dari body atau query string.
 """
 
 import psycopg2
-from flask import Blueprint, request
-from app import get_conn, ok, err, json_body
+from flask import Blueprint, g, request
+from core import err, get_conn, json_body, login_required, ok
 
 bp = Blueprint("routes", __name__)
 
@@ -227,6 +230,7 @@ def get_menu(menu_id):
 
 
 @bp.post("/api/menu")
+@login_required("employee")
 def create_menu():
     body, e = json_body()
     if e:
@@ -313,6 +317,7 @@ def create_menu():
 
 @bp.patch("/api/menu/<int:menu_id>/stock")
 @bp.put("/api/menu/<int:menu_id>/stock")
+@login_required("employee")
 def update_menu_stock(menu_id):
     body, e = json_body()
     if e:
@@ -344,6 +349,7 @@ def update_menu_stock(menu_id):
 
 
 @bp.delete("/api/menu/<int:menu_id>")
+@login_required("employee")
 def delete_menu(menu_id):
     conn = get_conn()
     with conn, conn.cursor() as cur:
@@ -358,6 +364,7 @@ def delete_menu(menu_id):
 
 # ================================================================ MATERIALS
 @bp.get("/api/materials")
+@login_required("employee")
 def list_materials():
     with get_conn().cursor() as cur:
         cur.execute(
@@ -369,6 +376,7 @@ def list_materials():
 
 
 @bp.post("/api/materials")
+@login_required("employee")
 def create_material():
     body, e = json_body()
     if e:
@@ -401,6 +409,7 @@ def create_material():
 
 
 @bp.put("/api/materials/<int:material_id>")
+@login_required("employee")
 def set_material_quantity(material_id):
     body, e = json_body()
     if e:
@@ -430,6 +439,7 @@ def set_material_quantity(material_id):
 
 
 @bp.patch("/api/materials/<int:material_id>/adjust")
+@login_required("employee")
 def adjust_material_quantity(material_id):
     body, e = json_body()
     if e:
@@ -465,6 +475,7 @@ def adjust_material_quantity(material_id):
 
 # ================================================================ ORDERS (Customer)
 @bp.post("/api/orders")
+@login_required("customer")
 def create_order():
     body, e = json_body()
     if e:
@@ -490,12 +501,10 @@ def create_order():
             prev = notes_by_menu.get(menu_id, "")
             notes_by_menu[menu_id] = f"{prev}; {note}".strip("; ") if prev else note
 
-    customer_id = body.get("customer_id")
+    customer_id = g.user["user_id"]
     address = str(body.get("delivery_address", "")).strip()
     method = _norm_payment_method(body.get("payment_method"))
 
-    if not isinstance(customer_id, int):
-        return err("customer_id wajib diisi.")
     if not address:
         return err("Alamat pengiriman wajib diisi")
     if method not in ("QRIS", "CASH"):
@@ -504,11 +513,6 @@ def create_order():
     conn = get_conn()
     try:
         with conn, conn.cursor() as cur:
-            cur.execute("SELECT username FROM users WHERE user_id = %s", (customer_id,))
-            cust = cur.fetchone()
-            if not cust:
-                return err("Akun customer tidak ditemukan.", 404)
-
             ids = sorted(merged_qty)
             cur.execute(
                 """SELECT menu_id, name, price, stock FROM menu_items
@@ -574,7 +578,7 @@ def create_order():
                 cur,
                 target="employee",
                 title="Pesanan Baru Masuk",
-                message=f"Pesanan #{order_id} dari {cust['username']} menunggu konfirmasi.",
+                message=f"Pesanan #{order_id} dari {g.user['username']} menunggu konfirmasi.",
                 order_id=order_id,
             )
             order = fetch_order(cur, order_id)
@@ -585,11 +589,10 @@ def create_order():
 
 
 @bp.get("/api/orders")
+@login_required("customer")
 def list_my_orders():
-    """?customer_id=<id>&active=true|false"""
-    customer_id = request.args.get("customer_id", type=int)
-    if not customer_id:
-        return err("customer_id wajib disertakan.")
+    """?active=true|false — hanya pesanan milik customer yang login."""
+    customer_id = g.user["user_id"]
 
     active_param = request.args.get("active", "").lower()
     sql = "SELECT order_id FROM orders WHERE customer_id = %s"
@@ -618,19 +621,19 @@ def list_my_orders():
 
 
 @bp.get("/api/orders/<int:order_id>")
+@login_required("customer")
 def get_my_order(order_id):
-    customer_id = request.args.get("customer_id", type=int)
     with get_conn().cursor() as cur:
-        order = fetch_order(cur, order_id, customer_id=customer_id)
+        order = fetch_order(cur, order_id, customer_id=g.user["user_id"])
     if order is None:
         return err("Pesanan tidak ditemukan.", 404)
     return ok({"order": order})
 
 
 @bp.post("/api/orders/<int:order_id>/pay")
+@login_required()
 def mark_order_paid(order_id):
-    body, _ = json_body()
-    actor = str((body or {}).get("actor", "customer")).lower()
+    is_customer = g.user["role"] == "customer"
 
     conn = get_conn()
     with conn, conn.cursor() as cur:
@@ -641,8 +644,10 @@ def mark_order_paid(order_id):
             (order_id,),
         )
         row = cur.fetchone()
-        if not row:
+        if not row or (is_customer and row["customer_id"] != g.user["user_id"]):
             return err("Pesanan tidak ditemukan.", 404)
+        if is_customer and row["method"] != "QRIS":
+            return err("Pembayaran tunai hanya dapat ditandai lunas oleh pegawai.", 403)
         if row["status"] == "DIBATALKAN":
             return err("Pembayaran tidak dapat diproses untuk pesanan yang dibatalkan.", 409)
         if row["pay_status"] == "PAID":
@@ -655,7 +660,7 @@ def mark_order_paid(order_id):
         )
         msg = (
             f"Pembayaran simulasi QRIS untuk pesanan #{order_id} telah dikonfirmasi lunas."
-            if actor == "customer"
+            if is_customer
             else f"Pembayaran untuk pesanan #{order_id} telah ditandai lunas oleh pegawai."
         )
         _create_notification(
@@ -672,6 +677,7 @@ def mark_order_paid(order_id):
 
 # ================================================================ ORDERS (Employee)
 @bp.get("/api/employee/orders")
+@login_required("employee")
 def list_orders():
     """?status=ALL (default) | MENUNGGU | DITERIMA | DIPROSES | DIKIRIM | SELESAI | DIBATALKAN"""
     status = request.args.get("status", "ALL").upper()
@@ -695,6 +701,7 @@ def list_orders():
 
 
 @bp.get("/api/employee/orders/<int:order_id>")
+@login_required("employee")
 def get_order(order_id):
     with get_conn().cursor() as cur:
         order = fetch_order(cur, order_id)
@@ -704,13 +711,9 @@ def get_order(order_id):
 
 
 @bp.post("/api/employee/orders/<int:order_id>/accept")
+@login_required("employee")
 def accept_order(order_id):
-    body, e = json_body()
-    if e:
-        return e
-    employee_id = body.get("employee_id")
-    if not isinstance(employee_id, int):
-        return err("employee_id wajib diisi.")
+    employee_id = g.user["user_id"]
 
     conn = get_conn()
     with conn, conn.cursor() as cur:
@@ -730,14 +733,13 @@ def accept_order(order_id):
 
 
 @bp.patch("/api/employee/orders/<int:order_id>/status")
+@login_required("employee")
 def update_status(order_id):
     body, e = json_body()
     if e:
         return e
     new_status = str(body.get("status", "")).strip().upper()
-    employee_id = body.get("employee_id")
-    if not isinstance(employee_id, int):
-        return err("employee_id wajib diisi.")
+    employee_id = g.user["user_id"]
 
     conn = get_conn()
     with conn, conn.cursor() as cur:
@@ -750,12 +752,13 @@ def update_status(order_id):
 
 # ================================================================ FEEDBACK
 @bp.post("/api/feedback")
+@login_required("customer")
 def create_feedback():
     body, e = json_body()
     if e:
         return e
     order_id = body.get("order_id")
-    customer_id = body.get("customer_id")
+    customer_id = g.user["user_id"]
     message = str(body.get("message", "")).strip()
     raw_rating = body.get("rating")
 
@@ -767,7 +770,7 @@ def create_feedback():
         return err("Rating harus 1 sampai 5")
     if rating < 1 or rating > 5:
         return err("Rating harus 1 sampai 5")
-    if not isinstance(order_id, int) or not isinstance(customer_id, int):
+    if not isinstance(order_id, int):
         return err("Data pesanan tidak valid.")
 
     conn = get_conn()
@@ -801,8 +804,13 @@ def create_feedback():
 
 
 @bp.get("/api/feedback")
+@login_required()
 def list_feedback():
-    customer_id = request.args.get("customer_id", type=int)
+    """Customer hanya melihat ulasannya sendiri; pegawai melihat semua (opsional ?customer_id=)."""
+    if g.user["role"] == "customer":
+        customer_id = g.user["user_id"]
+    else:
+        customer_id = request.args.get("customer_id", type=int)
     sql = """SELECT feedback_id, order_id, customer_id, customer_name, rating, message, created_at
              FROM feedbacks"""
     params = []
@@ -817,6 +825,7 @@ def list_feedback():
 
 
 @bp.get("/api/feedback/summary")
+@login_required("employee")
 def feedback_summary():
     with get_conn().cursor() as cur:
         cur.execute(
@@ -834,68 +843,57 @@ def feedback_summary():
 
 
 # ================================================================ NOTIFICATIONS
+def _notification_scope():
+    """Filter SQL + parameter: pegawai berbagi satu kotak masuk, customer hanya miliknya."""
+    if g.user["role"] == "employee":
+        return "target = 'employee'", ()
+    return "target = 'customer' AND user_id = %s", (g.user["user_id"],)
+
+
 @bp.get("/api/notifications")
+@login_required()
 def list_notifications():
-    target = str(request.args.get("target", "customer")).lower()
-    user_id = request.args.get("user_id", type=int)
-    if target not in ("customer", "employee"):
-        return err("target harus customer atau employee.")
-
-    if target == "employee":
-        sql = """SELECT notif_id, target, user_id, title, message, order_id, is_read, created_at
-                 FROM notifications WHERE target = 'employee'
-                 ORDER BY notif_id DESC LIMIT 100"""
-        params = []
-    else:
-        sql = """SELECT notif_id, target, user_id, title, message, order_id, is_read, created_at
-                 FROM notifications WHERE target = 'customer' AND (user_id IS NULL OR user_id = %s)
-                 ORDER BY notif_id DESC LIMIT 100"""
-        params = [user_id]
-
+    scope, params = _notification_scope()
     with get_conn().cursor() as cur:
-        cur.execute(sql, params)
+        cur.execute(
+            f"""SELECT notif_id, target, user_id, title, message, order_id, is_read, created_at
+                FROM notifications WHERE {scope} ORDER BY notif_id DESC LIMIT 100""",
+            params,
+        )
         rows = cur.fetchall()
     return ok({"notifications": rows})
 
 
 @bp.patch("/api/notifications/<int:notif_id>/read")
+@login_required()
 def mark_notification_read(notif_id):
+    scope, params = _notification_scope()
     conn = get_conn()
     with conn, conn.cursor() as cur:
-        cur.execute("UPDATE notifications SET is_read = TRUE WHERE notif_id = %s", (notif_id,))
+        cur.execute(
+            f"UPDATE notifications SET is_read = TRUE WHERE notif_id = %s AND {scope}",
+            (notif_id, *params),
+        )
+        if cur.rowcount == 0:
+            return err("Notifikasi tidak ditemukan.", 404)
     return ok(message="Notifikasi ditandai dibaca.")
 
 
 @bp.post("/api/notifications/read-all")
+@login_required()
 def mark_all_notifications_read():
-    body, e = json_body()
-    if e:
-        return e
-    target = str(body.get("target", "customer")).lower()
-    user_id = body.get("user_id")
+    scope, params = _notification_scope()
     conn = get_conn()
     with conn, conn.cursor() as cur:
-        if target == "employee":
-            cur.execute("UPDATE notifications SET is_read = TRUE WHERE target = 'employee'")
-        else:
-            cur.execute(
-                "UPDATE notifications SET is_read = TRUE WHERE target = 'customer' AND (user_id IS NULL OR user_id = %s)",
-                (user_id,),
-            )
+        cur.execute(f"UPDATE notifications SET is_read = TRUE WHERE {scope}", params)
     return ok(message="Semua notifikasi ditandai dibaca.")
 
 
 @bp.delete("/api/notifications")
+@login_required()
 def clear_notifications():
-    target = str(request.args.get("target", "customer")).lower()
-    user_id = request.args.get("user_id", type=int)
+    scope, params = _notification_scope()
     conn = get_conn()
     with conn, conn.cursor() as cur:
-        if target == "employee":
-            cur.execute("DELETE FROM notifications WHERE target = 'employee'")
-        else:
-            cur.execute(
-                "DELETE FROM notifications WHERE target = 'customer' AND (user_id IS NULL OR user_id = %s)",
-                (user_id,),
-            )
+        cur.execute(f"DELETE FROM notifications WHERE {scope}", params)
     return ok(message="Notifikasi berhasil dihapus.")

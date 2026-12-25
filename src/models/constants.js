@@ -9,7 +9,6 @@ export const STORAGE_KEYS = {
   notifications: "wk99_notifications",
   session: "wk99_session",
   cart: "wk99_cart",
-  network: "wk99_network_fail",
   seeded: "wk99_seeded",
 };
 

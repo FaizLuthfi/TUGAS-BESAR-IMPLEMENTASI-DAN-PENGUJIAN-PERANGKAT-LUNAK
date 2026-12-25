@@ -1,26 +1,54 @@
 """
-app.py — Flask setup, DB, shared helpers, dan semua route auth/user.
+app.py — Flask setup dan semua route auth/user.
 
   Auth:
     POST /api/auth/login
     POST /api/auth/register
     POST /api/auth/logout
-    POST /api/auth/forgot-password
-    GET  /api/users/<id>
-    PUT  /api/users/<id>/password
-    PUT  /api/users/<id>/profile-image
+    GET  /api/users/<id>                 (hanya akun sendiri)
+    PUT  /api/users/<id>/password        (hanya akun sendiri)
+    PUT  /api/users/<id>/profile-image   (hanya akun sendiri)
 """
 
 import os
 import re
-import psycopg2
-from psycopg2.extras import RealDictCursor
-from flask import Flask, request, jsonify, g
-from flask_cors import CORS
-from werkzeug.security import generate_password_hash, check_password_hash
+import secrets
+from pathlib import Path
 
-# ================================================================ app & DB
+import psycopg2
+from dotenv import load_dotenv
+
+# Harus sebelum import core, karena core membaca konfigurasi DB dari environment.
+load_dotenv(Path(__file__).parent / ".env")
+
+from flask import Flask, g  # noqa: E402
+from flask_cors import CORS  # noqa: E402
+from werkzeug.security import check_password_hash, generate_password_hash  # noqa: E402
+
+from core import (  # noqa: E402
+    _normalize_role,
+    _serialize_user,
+    close_conn,
+    create_token,
+    err,
+    get_conn,
+    json_body,
+    login_required,
+    ok,
+    validate_password,
+)
+from routes import bp  # noqa: E402
+
+# ================================================================ app
 app = Flask(__name__)
+app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY")
+if not app.config["SECRET_KEY"]:
+    app.config["SECRET_KEY"] = secrets.token_hex(32)
+    app.logger.warning(
+        "SECRET_KEY belum diatur: memakai kunci acak, semua login hangus saat server restart. "
+        "Atur SECRET_KEY di backend/.env."
+    )
+
 cors_origins = os.environ.get("CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173")
 CORS(
     app,
@@ -33,101 +61,13 @@ CORS(
     },
 )
 
-DATABASE_URL = os.environ.get("DATABASE_URL")
-DB_HOST = os.environ.get("DB_HOST", "localhost")
-DB_PORT = int(os.environ.get("DB_PORT", "5432"))
-DB_NAME = os.environ.get("DB_NAME", "warkop99")
-DB_USER = os.environ.get("DB_USER", "postgres")
-DB_PASS = os.environ.get("DB_PASS", "postgres")  # ganti sesuai password lokal kamu
-
-
-def get_conn():
-    """Satu koneksi per request, disimpan di Flask g."""
-    if "db" not in g:
-        if DATABASE_URL:
-            g.db = psycopg2.connect(DATABASE_URL, cursor_factory=RealDictCursor)
-        else:
-            g.db = psycopg2.connect(
-                host=DB_HOST,
-                port=DB_PORT,
-                database=DB_NAME,
-                user=DB_USER,
-                password=DB_PASS,
-                cursor_factory=RealDictCursor,
-            )
-    return g.db
-
-
-@app.teardown_appcontext
-def close_conn(exc=None):
-    conn = g.pop("db", None)
-    if conn is not None:
-        conn.close()
+app.teardown_appcontext(close_conn)
+app.register_blueprint(bp)
 
 
 @app.errorhandler(psycopg2.OperationalError)
 def handle_db_down(_e):
     return err("Tidak dapat terhubung ke database. Silakan cek koneksi server.", 503)
-
-
-# ================================================================ shared helpers
-def json_body():
-    """Parse JSON body; returns (body_dict, None) atau (None, error_response)."""
-    body = request.get_json(silent=True)
-    if not isinstance(body, dict):
-        return None, err("Body request harus berupa JSON object.")
-    return body, None
-
-
-def ok(data=None, message=None, **extra):
-    payload = {"status": "success"}
-    if message:
-        payload["message"] = message
-    if data:
-        payload.update(data)
-    payload.update(extra)
-    return jsonify(payload)
-
-
-def err(message, code=400, **extra):
-    return jsonify(status="error", message=message, **extra), code
-
-
-_PW_RULES = [
-    (re.compile(r"[A-Z]"), "Password harus mengandung minimal 1 huruf besar (A-Z)."),
-    (re.compile(r"[a-z]"), "Password harus mengandung minimal 1 huruf kecil (a-z)."),
-    (re.compile(r"[0-9]"), "Password harus mengandung minimal 1 angka (0-9)."),
-    (re.compile(r"[^A-Za-z0-9]"), "Password harus mengandung minimal 1 karakter simbol."),
-]
-
-
-def validate_password(pw):
-    """Returns (True, None) kalau kuat, (False, error_response) kalau tidak."""
-    if len(pw) < 8:
-        return False, err("Password minimal 8 karakter.")
-    for pattern, msg in _PW_RULES:
-        if not pattern.search(pw):
-            return False, err(msg)
-    return True, None
-
-
-def _normalize_role(role):
-    if role in ("pegawai", "employee"):
-        return "employee"
-    return "customer"
-
-
-def _serialize_user(row):
-    return {
-        "user_id": row["user_id"],
-        "nama": row.get("nama") or row["username"],
-        "username": row["username"],
-        "email": row.get("email") or "",
-        "phone": row.get("phone") or "",
-        "role": _normalize_role(row["role"]),
-        "job_role": row.get("job_role") or ("Kasir" if _normalize_role(row["role"]) == "employee" else "Customer"),
-        "profile_url": row.get("profile_url"),
-    }
 
 
 @app.get("/api/health")
@@ -165,7 +105,7 @@ def login():
         if actual_role != expected_role:
             return err("Akun tidak sesuai dengan peran yang dipilih.", 403)
 
-    return ok({"user": _serialize_user(user)})
+    return ok({"user": _serialize_user(user), "token": create_token(user["user_id"], user["password_hash"])})
 
 
 # ================================================================ Register (customer)
@@ -187,6 +127,7 @@ def register():
     if len(password) < 6:
         return err("Password minimal 6 karakter.")
 
+    password_hash = generate_password_hash(password)
     conn = get_conn()
     try:
         with conn, conn.cursor() as cur:
@@ -194,13 +135,16 @@ def register():
                 """INSERT INTO users (nama, username, email, phone, password_hash, role, job_role)
                    VALUES (%s, %s, %s, %s, %s, 'customer', 'Customer')
                    RETURNING user_id, nama, username, email, phone, role, job_role, profile_url""",
-                (nama, username, email, phone, generate_password_hash(password)),
+                (nama, username, email, phone, password_hash),
             )
             user = cur.fetchone()
     except psycopg2.errors.UniqueViolation:
         return err("Username atau email sudah terdaftar.", 409)
 
-    return ok({"user": _serialize_user(user)}, message="Registrasi berhasil."), 201
+    return ok(
+        {"user": _serialize_user(user), "token": create_token(user["user_id"], password_hash)},
+        message="Registrasi berhasil.",
+    ), 201
 
 
 # ================================================================ Logout
@@ -209,47 +153,12 @@ def logout():
     return ok(message="Logout berhasil.")
 
 
-# ================================================================ Forgot password
-@app.post("/api/auth/forgot-password")
-def forgot_password():
-    body, e = json_body()
-    if e:
-        return e
-    username = str(body.get("username", "")).strip()
-    nama_lengkap = str(body.get("nama", "")).strip()
-    new_password = str(body.get("new_password", "")).strip()
-
-    if not username or not nama_lengkap:
-        return err("Username dan nama lengkap wajib diisi.")
-
-    with get_conn().cursor() as cur:
-        cur.execute(
-            "SELECT user_id FROM users WHERE username = %s AND LOWER(nama) = LOWER(%s)",
-            (username, nama_lengkap),
-        )
-        user = cur.fetchone()
-
-    if not user:
-        return err("Kombinasi username dan nama lengkap tidak ditemukan.", 404)
-
-    if new_password:
-        ok_pw, e_pw = validate_password(new_password)
-        if not ok_pw:
-            return e_pw
-        conn = get_conn()
-        with conn, conn.cursor() as cur:
-            cur.execute(
-                "UPDATE users SET password_hash = %s WHERE user_id = %s",
-                (generate_password_hash(new_password), user["user_id"]),
-            )
-        return ok(message="Password berhasil direset.")
-
-    return ok(message="Identitas cocok, lanjutkan reset password.")
-
-
 # ================================================================ Update password
 @app.put("/api/users/<int:user_id>/password")
+@login_required()
 def update_password(user_id):
+    if user_id != g.user["user_id"]:
+        return err("Anda hanya dapat mengakses akun sendiri.", 403)
     body, e = json_body()
     if e:
         return e
@@ -268,20 +177,25 @@ def update_password(user_id):
         user = cur.fetchone()
 
     if not user or not check_password_hash(user["password_hash"], old_password):
-        return err("Password lama yang dimasukkan salah.", 401)
+        return err("Password lama yang dimasukkan salah.", 400)
 
+    new_hash = generate_password_hash(new_password)
     conn = get_conn()
     with conn, conn.cursor() as cur:
         cur.execute(
             "UPDATE users SET password_hash = %s WHERE user_id = %s",
-            (generate_password_hash(new_password), user_id),
+            (new_hash, user_id),
         )
-    return ok(message="Password berhasil diperbarui.")
+    # Token lama hangus karena password berubah, jadi kirim token pengganti.
+    return ok({"token": create_token(user_id, new_hash)}, message="Password berhasil diperbarui.")
 
 
 # ================================================================ Update profile image
 @app.put("/api/users/<int:user_id>/profile-image")
+@login_required()
 def update_profile_image(user_id):
+    if user_id != g.user["user_id"]:
+        return err("Anda hanya dapat mengakses akun sendiri.", 403)
     body, e = json_body()
     if e:
         return e
@@ -296,7 +210,10 @@ def update_profile_image(user_id):
 
 
 @app.get("/api/users/<int:user_id>")
+@login_required()
 def get_user(user_id):
+    if user_id != g.user["user_id"]:
+        return err("Anda hanya dapat mengakses akun sendiri.", 403)
     with get_conn().cursor() as cur:
         cur.execute(
             """SELECT user_id, nama, username, role, job_role, email, phone, profile_url
@@ -309,9 +226,5 @@ def get_user(user_id):
     return ok({"user": _serialize_user(user)})
 
 
-# ================================================================ register business routes
-from routes import bp  # noqa: E402
-app.register_blueprint(bp)
-
 if __name__ == "__main__":
-    app.run(debug=True, port=5000)
+    app.run(debug=os.environ.get("FLASK_DEBUG") == "1", port=int(os.environ.get("PORT", "5000")))

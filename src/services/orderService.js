@@ -201,7 +201,6 @@ export const orderService = {
     const payload = await apiRequest("/api/orders", {
       method: "POST",
       body: {
-        customer_id: customer.customerId,
         delivery_address: deliveryAddress,
         payment_method: paymentMethod === PAYMENT_METHOD.TUNAI ? "CASH" : "QRIS",
         items: cartItems.map((ci) => ({
@@ -232,7 +231,7 @@ export const orderService = {
         readJSON(STORAGE_KEYS.orders, []).filter((o) => o.customerId === customerId)
       );
     }
-    const payload = await apiRequest(`/api/orders?customer_id=${encodeURIComponent(customerId)}`);
+    const payload = await apiRequest("/api/orders");
     return { status: 200, ok: true, data: (payload.orders || []).map(mapOrder) };
   },
 
@@ -245,7 +244,7 @@ export const orderService = {
       );
     }
     const payload = await apiRequest(
-      `/api/orders?customer_id=${encodeURIComponent(customerId)}&active=true`
+      "/api/orders?active=true"
     );
     return { status: 200, ok: true, data: (payload.orders || []).map(mapOrder) };
   },
@@ -261,7 +260,7 @@ export const orderService = {
       );
     }
     const payload = await apiRequest(
-      `/api/orders?customer_id=${encodeURIComponent(customerId)}&active=false`
+      "/api/orders?active=false"
     );
     return { status: 200, ok: true, data: (payload.orders || []).map(mapOrder) };
   },
@@ -325,7 +324,6 @@ export const orderService = {
 
     const payload = await apiRequest(`/api/employee/orders/${orderId}/accept`, {
       method: "POST",
-      body: { employee_id: employee.id || employee.userId },
     });
     emitRefresh(STORAGE_KEYS.orders);
     emitRefresh(STORAGE_KEYS.notifications);
@@ -389,7 +387,6 @@ export const orderService = {
       method: "PATCH",
       body: {
         status: STATUS_TO_API[newStatus] || newStatus,
-        employee_id: employee.id || employee.userId,
       },
     });
     emitRefresh(STORAGE_KEYS.orders);
@@ -435,7 +432,6 @@ export const orderService = {
 
     const payload = await apiRequest(`/api/orders/${orderId}/pay`, {
       method: "POST",
-      body: { actor },
     });
     emitRefresh(STORAGE_KEYS.orders);
     emitRefresh(STORAGE_KEYS.notifications);

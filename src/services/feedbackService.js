@@ -56,7 +56,6 @@ export const feedbackService = {
       method: "POST",
       body: {
         order_id: orderId,
-        customer_id: customer.customerId,
         rating: Number(rating),
         message: message.trim(),
       },
@@ -85,7 +84,7 @@ export const feedbackService = {
       );
     }
     const payload = await apiRequest(
-      `/api/feedback?customer_id=${encodeURIComponent(customerId)}`
+      "/api/feedback"
     );
     return { status: 200, ok: true, data: (payload.feedbacks || []).map(mapFeedback) };
   },

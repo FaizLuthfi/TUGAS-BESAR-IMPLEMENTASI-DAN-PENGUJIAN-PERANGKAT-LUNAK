@@ -1,14 +1,14 @@
 // src/context/AuthContext.jsx
 import { createContext, useCallback, useEffect, useMemo, useState } from "react";
 import { authService } from "../services/authService";
-import { resetService } from "../services/resetService";
+import { USE_MOCK } from "../services/api";
 import { ensureSeeded } from "../services/storage";
 import { ROLES } from "../models/constants";
 
 export const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
-  ensureSeeded();
+  if (USE_MOCK) ensureSeeded();
   const [session, setSession] = useState(() => authService.getSession());
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
@@ -42,17 +42,10 @@ export function AuthProvider({ children }) {
     (credentials) => run(() => authService.login(credentials)),
     [run]
   );
-  const quickLogin = useCallback((role) => run(() => authService.quickLogin(role)), [run]);
   const register = useCallback((payload) => run(() => authService.register(payload)), [run]);
-  const switchRole = useCallback((role) => run(() => authService.switchRole(role)), [run]);
 
   const logout = useCallback(async () => {
     await authService.logout();
-    setSession(null);
-  }, []);
-
-  const resetData = useCallback(() => {
-    resetService.resetToSeed();
     setSession(null);
   }, []);
 
@@ -69,14 +62,11 @@ export function AuthProvider({ children }) {
       loading,
       error,
       login,
-      quickLogin,
       register,
-      switchRole,
       logout,
-      resetData,
       clearError,
     }),
-    [session, loading, error, login, quickLogin, register, switchRole, logout, resetData, clearError]
+    [session, loading, error, login, register, logout, clearError]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
