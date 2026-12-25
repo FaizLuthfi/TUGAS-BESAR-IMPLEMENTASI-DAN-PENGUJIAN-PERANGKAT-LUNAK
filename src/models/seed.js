@@ -9,7 +9,7 @@ import { createPayment } from "./Payment";
 import { createOrder } from "./Order";
 import { createFeedback } from "./Feedback";
 import { ORDER_STATUS } from "./constants";
-import { PAYMENT_METHOD } from "./constants";
+import { PAYMENT_METHOD, PAYMENT_STATUS } from "./constants";
 
 const daysAgo = (d) => new Date(Date.now() - d * 86400000).toISOString();
 
@@ -152,6 +152,7 @@ const mkOrder = ({ orderId, daysBack, items, method, address, statuses }) => {
     payment: createPayment({
       paymentId: `PAY-${orderId}`,
       method,
+      status: statuses.at(-1) === ORDER_STATUS.SELESAI ? PAYMENT_STATUS.LUNAS : undefined,
       paymentDate: daysAgo(daysBack),
     }),
     statusHistory: history,

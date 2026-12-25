@@ -218,6 +218,11 @@ def change_status(cur, order_id, new_status, employee_id, invalid_msg=None, noti
     if new_status not in TRANSITIONS[current]:
         return err(invalid_msg or "Status tidak dapat diubah.", 409)
 
+    cur.execute("SELECT status FROM payments WHERE order_id = %s", (order_id,))
+    paid = cur.fetchone()["status"] == "PAID"
+    if new_status == "SELESAI" and not paid:
+        return err("Pesanan belum lunas. Tandai pembayaran lunas sebelum menyelesaikan pesanan.", 409)
+
     cur.execute(
         "UPDATE orders SET status = %s, employee_id = COALESCE(employee_id, %s) WHERE order_id = %s",
         (new_status, employee_id, order_id),
@@ -227,20 +232,24 @@ def change_status(cur, order_id, new_status, employee_id, invalid_msg=None, noti
         (order_id, new_status, employee_id),
     )
 
+    label = STATUS_LABELS.get(new_status, new_status)
+    message = notif_msg or f'Pesanan #{order_id} sekarang berstatus "{label}".'
     if new_status == "DIBATALKAN":
         _restore_order_stock(cur, order_id)
+        # Belum dibayar -> CANCELLED; sudah lunas -> REFUNDED (simulasi pengembalian dana).
         cur.execute(
-            "UPDATE payments SET status = 'CANCELLED' WHERE order_id = %s AND status = 'PENDING'",
-            (order_id,),
+            "UPDATE payments SET status = %s WHERE order_id = %s",
+            ("REFUNDED" if paid else "CANCELLED", order_id),
         )
+        if paid:
+            message += " Pembayaran yang sudah lunas ditandai sebagai Dana Dikembalikan."
 
-    label = STATUS_LABELS.get(new_status, new_status)
     _create_notification(
         cur,
         target="customer",
         user_id=row["customer_id"],
         title=notif_title or "Status Pesanan Diperbarui",
-        message=notif_msg or f'Pesanan #{order_id} sekarang berstatus "{label}".',
+        message=message,
         order_id=order_id,
     )
     return None

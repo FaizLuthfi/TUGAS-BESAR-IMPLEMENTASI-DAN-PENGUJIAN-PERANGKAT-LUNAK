@@ -35,6 +35,7 @@ def test_alur_pesanan_sampai_ulasan(client, budi, sari, pegawai, pesan):
 
     ulasan = {"order_id": oid, "rating": 5, "message": "Mantap"}
     assert client.post("/api/feedback", json=ulasan, headers=budi).status_code == 409
+    assert client.post(f"/api/orders/{oid}/pay", headers=budi).status_code == 200
     for status in ("DIPROSES", "DIKIRIM", "SELESAI"):
         res = client.patch(f"/api/employee/orders/{oid}/status", json={"status": status}, headers=pegawai)
         assert res.status_code == 200, res.get_json()

@@ -19,7 +19,7 @@ import {
 } from "lucide-react";
 import { menuService } from "../../services/menuService";
 import { orderService } from "../../services/orderService";
-import { LOW_STOCK_THRESHOLD, ACTIVE_STATUSES, ORDER_STATUS, PAYMENT_METHOD, STORAGE_KEYS } from "../../models/constants";
+import { LOW_STOCK_THRESHOLD, ACTIVE_STATUSES, ORDER_STATUS, PAYMENT_METHOD, STORAGE_KEYS, paymentMethodLabel } from "../../models/constants";
 import { getCurrentStatus } from "../../models/Order";
 import { useAsync } from "../../hooks/useAsync";
 import { useAuth } from "../../hooks/useAuth";
@@ -552,7 +552,7 @@ export default function MenuCatalogPage() {
                       }`}
                   >
                     <Icon className="h-4 w-4" />
-                    {m}
+                    {paymentMethodLabel(m)}
                   </button>
                 ))}
               </div>
@@ -560,9 +560,9 @@ export default function MenuCatalogPage() {
                 <div className="mt-3 flex items-center gap-4 rounded-xl border border-dashed border-stone-300 bg-stone-50 p-4">
                   <QrCode className="h-20 w-20 shrink-0 text-stone-800" />
                   <p className="text-xs text-stone-500">
-                    QRIS: pindai kode ini lalu bayar sebesar{" "}
-                    <b className="text-stone-800">{formatRupiah(cart.totalPrice)}</b>. Pembayaran otomatis
-                    dianggap berhasil setelah pesanan dibuat.
+                    <b className="text-stone-800">Simulasi QRIS:</b> tidak ada uang yang ditransfer.
+                    Setelah pesanan dibuat, buka Status Pesanan untuk menyelesaikan simulasi pembayaran{" "}
+                    <b className="text-stone-800">{formatRupiah(cart.totalPrice)}</b>.
                   </p>
                 </div>
               ) : (

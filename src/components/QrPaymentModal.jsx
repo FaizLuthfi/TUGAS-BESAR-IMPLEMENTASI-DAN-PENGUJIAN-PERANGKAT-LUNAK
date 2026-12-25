@@ -1,7 +1,7 @@
 // src/components/QrPaymentModal.jsx
 import { useEffect, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
-import { AlertTriangle, CheckCircle2, Clock, Loader2, RefreshCw, ShieldAlert } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Clock, Info, Loader2, RefreshCw } from "lucide-react";
 import Modal from "./Modal";
 import { orderService } from "../services/orderService";
 import { formatRupiah } from "../utils/format";
@@ -38,7 +38,7 @@ export default function QrPaymentModal({ open, onClose, order, onPaid }) {
   if (!order) return null;
 
   const expired = secondsLeft <= 0;
-  const payload = `WARKOP99-PAY|${order.orderId}|${order.totalPrice}|${nonce}`;
+  const payload = `SIMULASI-WARKOP99|${order.orderId}|${order.totalPrice}|${nonce}`;
 
   const regenerate = () => {
     setNonce((n) => n + 1);
@@ -63,7 +63,7 @@ export default function QrPaymentModal({ open, onClose, order, onPaid }) {
     <Modal
       open={open}
       onClose={() => !paying && onClose?.()}
-      title="Pembayaran QRIS"
+      title="Simulasi QRIS"
       maxWidth="max-w-md"
       footer={
         <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
@@ -96,13 +96,23 @@ export default function QrPaymentModal({ open, onClose, order, onPaid }) {
               ) : (
                 <CheckCircle2 className="h-4 w-4" />
               )}
-              Saya Sudah Bayar
+              Saya Sudah Bayar (Simulasi)
             </button>
           )}
         </div>
       }
     >
       <div className="space-y-4 text-center">
+        <div
+          role="note"
+          className="flex items-start gap-2 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-left text-sm text-sky-900"
+        >
+          <Info className="mt-0.5 h-4 w-4 shrink-0" />
+          <span>
+            <b>Ini hanya simulasi.</b> Kode QR tidak bisa dipakai untuk membayar dan tidak ada uang
+            yang ditransfer. Tekan &quot;Saya Sudah Bayar (Simulasi)&quot; untuk menandai pesanan lunas.
+          </span>
+        </div>
 
         <div className="rounded-xl bg-stone-50 p-3 text-sm">
           <p className="text-xs text-stone-500">ID Pesanan</p>

@@ -97,9 +97,16 @@ CREATE TABLE IF NOT EXISTS payments (
     order_id     INTEGER     NOT NULL UNIQUE REFERENCES orders(order_id) ON DELETE CASCADE,
     method       VARCHAR(10) NOT NULL CHECK (method IN ('QRIS', 'CASH')),
     status       VARCHAR(12) NOT NULL DEFAULT 'PENDING'
-        CHECK (status IN ('PENDING', 'PAID', 'CANCELLED')),
+        CHECK (status IN ('PENDING', 'PAID', 'CANCELLED', 'REFUNDED')),
     payment_date TIMESTAMPTZ
 );
+-- Database versi lama belum mengenal REFUNDED (dana pesanan lunas yang dibatalkan).
+ALTER TABLE payments DROP CONSTRAINT IF EXISTS payments_status_check;
+ALTER TABLE payments ADD CONSTRAINT payments_status_check
+    CHECK (status IN ('PENDING', 'PAID', 'CANCELLED', 'REFUNDED'));
+UPDATE payments p SET status = 'REFUNDED'
+FROM orders o
+WHERE o.order_id = p.order_id AND o.status = 'DIBATALKAN' AND p.status = 'PAID';
 
 CREATE TABLE IF NOT EXISTS feedbacks (
     feedback_id   SERIAL PRIMARY KEY,

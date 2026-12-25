@@ -19,7 +19,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { orderService } from "../../services/orderService";
-import { ORDER_STATUS, PAYMENT_STATUS, STORAGE_KEYS } from "../../models/constants";
+import { ORDER_STATUS, PAYMENT_STATUS, STORAGE_KEYS, paymentMethodLabel } from "../../models/constants";
 import { getCurrentStatus } from "../../models/Order";
 import { useAsync } from "../../hooks/useAsync";
 import { useAuth } from "../../hooks/useAuth";
@@ -323,6 +323,9 @@ export default function OrderManagementPage() {
                   const isOpen = !!expanded[o.orderId];
                   const isBusy = busyId === o.orderId;
                   const ActionIcon = action?.icon;
+                  // Pesanan hanya boleh selesai setelah pembayarannya lunas (juga dicek di backend).
+                  const unpaid = o.payment.status !== PAYMENT_STATUS.LUNAS;
+                  const blockedByPayment = unpaid && action?.next === ORDER_STATUS.SELESAI;
 
                   return (
                     <li
@@ -386,7 +389,7 @@ export default function OrderManagementPage() {
                                   Pembayaran
                                 </p>
                                 <div className="mt-1 flex flex-wrap items-center gap-2">
-                                  <span className="font-semibold text-slate-800">{o.payment.method}</span>
+                                  <span className="font-semibold text-slate-800">{paymentMethodLabel(o.payment.method)}</span>
                                   <PaymentStatusBadge status={o.payment.status} />
                                   {st !== ORDER_STATUS.DIBATALKAN &&
                                     o.payment.status === PAYMENT_STATUS.BELUM_BAYAR && (
@@ -469,7 +472,9 @@ export default function OrderManagementPage() {
                           >
                             <option value={ORDER_STATUS.DIPROSES}>Diproses</option>
                             <option value={ORDER_STATUS.DIKIRIM}>Dikirim</option>
-                            <option value={ORDER_STATUS.SELESAI}>Selesai</option>
+                            <option value={ORDER_STATUS.SELESAI} disabled={unpaid}>
+                              {unpaid ? "Selesai (belum lunas)" : "Selesai"}
+                            </option>
                             <option value={ORDER_STATUS.DIBATALKAN}>Dibatalkan</option>
                           </select>
                           <button
@@ -494,7 +499,8 @@ export default function OrderManagementPage() {
                           {action && (
                             <button
                               type="button"
-                              disabled={isBusy}
+                              disabled={isBusy || blockedByPayment}
+                              title={blockedByPayment ? "Tandai pembayaran lunas dulu" : undefined}
                               onClick={() => handleAction(o, action)}
                               className={`flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-bold text-white transition disabled:opacity-60 ${action.color}`}
                             >
@@ -549,6 +555,8 @@ export default function OrderManagementPage() {
             Batalkan pesanan <b className="text-slate-900">{cancelTarget.orderId}</b> milik{" "}
             <b className="text-slate-900">{cancelTarget.customerName}</b>? Stok menu dan bahan baku
             terkait akan dikembalikan otomatis.
+            {cancelTarget.payment.status === PAYMENT_STATUS.LUNAS &&
+              " Pesanan ini sudah lunas, sehingga pembayarannya akan ditandai Dana Dikembalikan."}
           </p>
         )}
       </Modal>

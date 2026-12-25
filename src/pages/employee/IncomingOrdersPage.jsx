@@ -15,7 +15,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { orderService } from "../../services/orderService";
-import { ORDER_STATUS, STORAGE_KEYS } from "../../models/constants";
+import { ORDER_STATUS, PAYMENT_STATUS, STORAGE_KEYS, paymentMethodLabel } from "../../models/constants";
 import { useAsync } from "../../hooks/useAsync";
 import { useAuth } from "../../hooks/useAuth";
 import { useLiveRefresh } from "../../hooks/useLiveRefresh";
@@ -260,7 +260,7 @@ export default function IncomingOrdersPage() {
                       <div>
                         <p className="text-xs font-semibold uppercase text-slate-500">Pembayaran</p>
                         <div className="mt-1 flex flex-wrap items-center gap-2">
-                          <span className="font-semibold text-slate-800">{o.payment.method}</span>
+                          <span className="font-semibold text-slate-800">{paymentMethodLabel(o.payment.method)}</span>
                           <PaymentStatusBadge status={o.payment.status} />
                           {o.payment.status === "Belum Dibayar" && (
                             <button
@@ -341,6 +341,8 @@ export default function IncomingOrdersPage() {
             <b className="text-slate-900">{cancelTarget.orderId}</b> milik{" "}
             <b className="text-slate-900">{cancelTarget.customerName}</b>? Stok menu dan bahan baku
             terkait akan dikembalikan otomatis.
+            {cancelTarget.payment.status === PAYMENT_STATUS.LUNAS &&
+              " Pesanan ini sudah lunas, sehingga pembayarannya akan ditandai Dana Dikembalikan."}
           </p>
         )}
       </Modal>

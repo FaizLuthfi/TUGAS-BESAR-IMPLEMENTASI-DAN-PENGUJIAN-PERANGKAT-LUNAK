@@ -18,7 +18,7 @@ import {
 } from "lucide-react";
 import { menuService } from "../../services/menuService";
 import { orderService } from "../../services/orderService";
-import { PAYMENT_METHOD, STORAGE_KEYS } from "../../models/constants";
+import { PAYMENT_METHOD, STORAGE_KEYS, paymentMethodLabel } from "../../models/constants";
 import { useAsync } from "../../hooks/useAsync";
 import { useAuth } from "../../hooks/useAuth";
 import { useCart } from "../../hooks/useCart";
@@ -272,13 +272,13 @@ export default function CartPage() {
                         }`}
                     >
                       <Icon className="h-4 w-4" />
-                      {m}
+                      {paymentMethodLabel(m)}
                     </button>
                   ))}
                 </div>
                 <p className="mt-2 rounded-lg bg-stone-50 px-3 py-2 text-xs text-stone-500">
                   {payment === PAYMENT_METHOD.QRIS
-                    ? "Setelah pesanan dibuat, kode QR akan ditampilkan dan status pembayaran mulai sebagai Belum Dibayar."
+                    ? "Simulasi: setelah pesanan dibuat, kode QR contoh ditampilkan dan tidak ada uang yang ditransfer. Status pembayaran mulai sebagai Belum Dibayar."
                     : "Bayar tunai langsung kepada kurir saat pesanan tiba. Status pembayaran menjadi Lunas setelah ditandai oleh pegawai."}
                 </p>
               </div>
@@ -355,7 +355,7 @@ export default function CartPage() {
                   className="flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-emerald-700"
                 >
                   <QrCode className="h-4 w-4" />
-                  Bayar QRIS
+                  Bayar (Simulasi QRIS)
                 </button>
               )}
               <button

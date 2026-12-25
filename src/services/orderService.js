@@ -35,6 +35,7 @@ const API_TO_PAY_STATUS = {
   PENDING: PAYMENT_STATUS.BELUM_BAYAR,
   PAID: PAYMENT_STATUS.LUNAS,
   CANCELLED: PAYMENT_STATUS.DIBATALKAN,
+  REFUNDED: PAYMENT_STATUS.DIKEMBALIKAN,
 };
 
 function mapOrder(r) {
@@ -369,7 +370,15 @@ export const orderService = {
             throw new ApiError("Status tidak dapat diubah.", 409);
         }
 
-        if (newStatus === ORDER_STATUS.DIBATALKAN) restoreStock(orders[idx]);
+        const paid = orders[idx].payment.status === PAYMENT_STATUS.LUNAS;
+        if (newStatus === ORDER_STATUS.SELESAI && !paid)
+          throw new ApiError(
+            "Pesanan belum lunas. Tandai pembayaran lunas sebelum menyelesaikan pesanan.",
+            409
+          );
+
+        const cancelled = newStatus === ORDER_STATUS.DIBATALKAN;
+        if (cancelled) restoreStock(orders[idx]);
 
         const updated = {
           ...orders[idx],
@@ -381,11 +390,12 @@ export const orderService = {
               updatedBy: employee.name || employee.username || employee.id,
             }),
           ],
-          payment:
-            newStatus === ORDER_STATUS.DIBATALKAN &&
-              orders[idx].payment.status === PAYMENT_STATUS.BELUM_BAYAR
-              ? { ...orders[idx].payment, status: PAYMENT_STATUS.DIBATALKAN }
-              : orders[idx].payment,
+          payment: cancelled
+            ? {
+                ...orders[idx].payment,
+                status: paid ? PAYMENT_STATUS.DIKEMBALIKAN : PAYMENT_STATUS.DIBATALKAN,
+              }
+            : orders[idx].payment,
         };
         orders[idx] = updated;
         writeJSON(STORAGE_KEYS.orders, orders);
@@ -393,7 +403,11 @@ export const orderService = {
           target: NOTIF_TARGET.CUSTOMER,
           userId: updated.customerId,
           title: "Status Pesanan Diperbarui",
-          message: `Pesanan ${updated.orderId} sekarang berstatus "${newStatus}".`,
+          message:
+            `Pesanan ${updated.orderId} sekarang berstatus "${newStatus}".` +
+            (cancelled && paid
+              ? " Pembayaran yang sudah lunas ditandai sebagai Dana Dikembalikan."
+              : ""),
           orderId: updated.orderId,
         });
         return updated;
@@ -439,7 +453,7 @@ export const orderService = {
           title: "Pembayaran Dikonfirmasi",
           message:
             actor === "customer"
-              ? `Pembayaran QRIS untuk pesanan ${updated.orderId} telah dikonfirmasi lunas.`
+              ? `Pembayaran simulasi QRIS untuk pesanan ${updated.orderId} telah dikonfirmasi lunas.`
               : `Pembayaran untuk pesanan ${updated.orderId} telah ditandai lunas oleh pegawai.`,
           orderId: updated.orderId,
         });
