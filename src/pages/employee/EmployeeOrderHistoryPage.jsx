@@ -11,7 +11,7 @@ import {
   WifiOff,
 } from "lucide-react";
 import { orderService } from "../../services/orderService";
-import { ORDER_STATUS, PAYMENT_STATUS, STORAGE_KEYS } from "../../models/constants";
+import { ORDER_STATUS, PAYMENT_STATUS, STORAGE_KEYS, paymentMethodLabel } from "../../models/constants";
 import { getCurrentStatus } from "../../models/Order";
 import { useAsync } from "../../hooks/useAsync";
 import { useLiveRefresh } from "../../hooks/useLiveRefresh";
@@ -208,7 +208,7 @@ export default function EmployeeOrderHistoryPage() {
 
                   <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
                     <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
-                      <span className="font-semibold">{o.payment.method}</span>
+                      <span className="font-semibold">{paymentMethodLabel(o.payment.method)}</span>
                       <PaymentStatusBadge status={o.payment.status} />
                     </div>
                     {unpaid && (

@@ -17,7 +17,7 @@ import {
 import { orderService } from "../../services/orderService";
 import { menuService } from "../../services/menuService";
 import { feedbackService } from "../../services/feedbackService";
-import { ORDER_STATUS, STORAGE_KEYS } from "../../models/constants";
+import { ORDER_STATUS, STORAGE_KEYS, paymentMethodLabel } from "../../models/constants";
 import { getCurrentStatus } from "../../models/Order";
 import { useAsync } from "../../hooks/useAsync";
 import { useAuth } from "../../hooks/useAuth";
@@ -282,7 +282,7 @@ export default function OrderHistoryPage() {
 
                       <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-center gap-2 text-sm text-stone-500">
-                          <span>{o.payment.method}</span>
+                          <span>{paymentMethodLabel(o.payment.method)}</span>
                           <PaymentStatusBadge status={o.payment.status} />
                         </div>
                         <p className="text-base font-extrabold text-amber-800">

@@ -56,7 +56,12 @@ export const PAYMENT_STATUS = {
   BELUM_BAYAR: "Belum Dibayar",
   LUNAS: "Lunas",
   DIBATALKAN: "Dibatalkan",
+  DIKEMBALIKAN: "Dana Dikembalikan",
 };
+
+// QRIS di proyek ini hanya simulasi: tidak terhubung ke bank atau payment gateway.
+export const paymentMethodLabel = (method) =>
+  method === PAYMENT_METHOD.QRIS ? "Simulasi QRIS" : method;
 
 export const DELIVERY_FEE = 5000;
 export const LOW_STOCK_THRESHOLD = 5;

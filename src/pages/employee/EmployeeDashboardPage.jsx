@@ -27,6 +27,7 @@ import {
   LOW_STOCK_THRESHOLD,
   ORDER_STATUS,
   STORAGE_KEYS,
+  paymentMethodLabel,
 } from "../../models/constants";
 import { getCurrentStatus } from "../../models/Order";
 import { useAsync } from "../../hooks/useAsync";
@@ -502,7 +503,7 @@ export default function EmployeeDashboardPage() {
                         </p>
                         <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
                           <span className="text-xs text-slate-500">
-                            {o.payment.method} · {o.payment.status}
+                            {paymentMethodLabel(o.payment.method)} · {o.payment.status}
                           </span>
                           <button
                             type="button"

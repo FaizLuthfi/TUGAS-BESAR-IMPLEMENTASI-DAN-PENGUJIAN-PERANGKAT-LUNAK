@@ -95,8 +95,9 @@ def test_pembatalan_memakai_resep_saat_pesanan_dibuat(client, budi, pegawai, sto
 
 def test_pesanan_selesai_tidak_mengembalikan_stok(client, budi, pegawai, stok):
     oid = order(client, budi, (INDOMIE, 1)).get_json()["order"]["order_id"]
+    assert client.post(f"/api/orders/{oid}/pay", headers=pegawai).status_code == 200
     for status in ("DITERIMA", "SELESAI"):
-        ubah_status(client, pegawai, oid, status)
+        assert ubah_status(client, pegawai, oid, status).status_code == 200
     assert ubah_status(client, pegawai, oid, "DIBATALKAN").status_code == 409
     assert stok()[0]["Telur"] == 3
 

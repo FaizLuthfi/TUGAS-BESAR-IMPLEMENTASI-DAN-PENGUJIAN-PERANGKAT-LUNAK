@@ -20,6 +20,7 @@ import {
   PAYMENT_METHOD,
   PAYMENT_STATUS,
   STORAGE_KEYS,
+  paymentMethodLabel,
 } from "../../models/constants";
 import { getCurrentStatus } from "../../models/Order";
 import { useAsync } from "../../hooks/useAsync";
@@ -278,7 +279,7 @@ export default function OrderStatusPage() {
                   <div className="flex-1">
                     <p className="text-xs font-semibold uppercase text-stone-500">Pembayaran</p>
                     <div className="mt-1 flex flex-wrap items-center gap-2">
-                      <span className="font-semibold text-stone-800">{selected.payment.method}</span>
+                      <span className="font-semibold text-stone-800">{paymentMethodLabel(selected.payment.method)}</span>
                       <PaymentStatusBadge status={selected.payment.status} />
                     </div>
                     {canPayQr && (
@@ -288,7 +289,7 @@ export default function OrderStatusPage() {
                         className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-700"
                       >
                         <QrCode className="h-3.5 w-3.5" />
-                        Bayar QRIS Sekarang
+                        Bayar Sekarang (Simulasi QRIS)
                       </button>
                     )}
                   </div>
