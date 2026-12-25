@@ -1,6 +1,7 @@
 // src/pages/employee/AddMenuPage.jsx
-import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+// Dipakai untuk tambah menu (/pegawai/menu-baru) dan edit menu (/pegawai/menu/:menuId/edit).
+import { useEffect, useState } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   AlertCircle,
   Boxes,
@@ -62,6 +63,8 @@ function compressImage(file) {
 
 export default function AddMenuPage() {
   const navigate = useNavigate();
+  const { menuId } = useParams();
+  const isEdit = Boolean(menuId);
   const materials = useAsync(() => materialService.getAll(), [], {
     refreshOn: [STORAGE_KEYS.materials],
   });
@@ -72,7 +75,41 @@ export default function AddMenuPage() {
   const [error, setError] = useState("");
   const [created, setCreated] = useState(null);
 
+  const [loadingMenu, setLoadingMenu] = useState(isEdit);
+  const [loadError, setLoadError] = useState("");
+
+  useEffect(() => {
+    if (!menuId) return undefined;
+    let active = true;
+    menuService
+      .getById(menuId)
+      .then(({ data: m }) => {
+        if (!active) return;
+        setForm({
+          name: m.name,
+          description: m.description,
+          price: String(m.price),
+          stock: String(m.stock),
+          category: m.category,
+          emoji: m.emoji,
+          imageUrl: m.imageUrl || "",
+          selectedMaterials: Object.fromEntries(
+            m.materials.map((x) => [x.materialId, x.quantityNeeded])
+          ),
+        });
+      })
+      .catch((e) => active && setLoadError(e.message))
+      .finally(() => active && setLoadingMenu(false));
+    return () => {
+      active = false;
+    };
+  }, [menuId]);
+
   const matList = materials.data || [];
+  const categories = CATEGORIES.includes(form.category)
+    ? CATEGORIES
+    : [...CATEGORIES, form.category];
+  const emojis = EMOJIS.includes(form.emoji) ? EMOJIS : [form.emoji, ...EMOJIS];
 
   const setField = (k) => (e) => {
     setForm((f) => ({ ...f, [k]: e.target.value }));
@@ -125,7 +162,7 @@ export default function AddMenuPage() {
       !form.name.trim() ||
       !form.description.trim() ||
       form.price === "" ||
-      form.stock === "" ||
+      (!isEdit && form.stock === "") ||
       selectedEntries.length === 0
     ) {
       setError("Data belum lengkap");
@@ -142,7 +179,7 @@ export default function AddMenuPage() {
 
     setSubmitting(true);
     try {
-      const res = await menuService.create({
+      const payload = {
         name: form.name,
         description: form.description,
         price: form.price,
@@ -152,7 +189,15 @@ export default function AddMenuPage() {
         imageUrl: form.imageUrl,
         materials: materialPayload,
         materialIds: materialPayload.map((m) => m.materialId),
-      });
+      };
+      if (isEdit) {
+        const { data } = await menuService.update(menuId, payload);
+        navigate("/pegawai/menu", {
+          state: { notice: `Menu "${data.name}" berhasil diperbarui.` },
+        });
+        return;
+      }
+      const res = await menuService.create(payload);
       setCreated(res.data);
       setForm(INITIAL);
     } catch (err) {
@@ -168,14 +213,37 @@ export default function AddMenuPage() {
   const previewStock = Number(form.stock || 0);
   const selectedCount = Object.keys(form.selectedMaterials).length;
 
+  if (loadingMenu || loadError) {
+    return (
+      <div className="flex min-h-[calc(100vh-4rem)] flex-col items-center justify-center gap-3 bg-slate-50 px-4 text-sm text-slate-600">
+        {loadError ? (
+          <>
+            <p role="alert" className="font-semibold text-red-700">
+              {loadError}
+            </p>
+            <Link to="/pegawai/menu" className="font-bold text-emerald-700 underline">
+              Kembali ke Manajemen Menu
+            </Link>
+          </>
+        ) : (
+          <Loader2 className="h-6 w-6 animate-spin text-emerald-600" aria-label="Memuat menu" />
+        )}
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-[calc(100vh-4rem)] bg-slate-50 pb-24 lg:pb-8">
       <div className="mx-auto max-w-5xl px-4 py-6">
         <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
           <div>
-            <h1 className="text-2xl font-extrabold text-slate-900">Tambah Menu Baru</h1>
+            <h1 className="text-2xl font-extrabold text-slate-900">
+              {isEdit ? "Edit Menu" : "Tambah Menu Baru"}
+            </h1>
             <p className="text-sm text-slate-500">
-              Menu baru akan langsung muncul di katalog customer beserta stok awalnya.
+              {isEdit
+                ? "Perubahan langsung tampil di katalog customer. Pesanan yang sudah dibuat tidak berubah."
+                : "Menu baru akan langsung muncul di katalog customer beserta stok awalnya."}
             </p>
           </div>
           <Link
@@ -236,7 +304,7 @@ export default function AddMenuPage() {
                   value={form.category}
                   onChange={setField("category")}
                 >
-                  {CATEGORIES.map((c) => (
+                  {categories.map((c) => (
                     <option key={c} value={c}>
                       {c}
                     </option>
@@ -246,7 +314,7 @@ export default function AddMenuPage() {
               <div>
                 <span className="mb-1 block text-sm font-semibold text-slate-700">Ikon Menu</span>
                 <div className="flex flex-wrap gap-1.5">
-                  {EMOJIS.map((em) => (
+                  {emojis.map((em) => (
                     <button
                       key={em}
                       type="button"
@@ -332,13 +400,14 @@ export default function AddMenuPage() {
               </div>
               <div>
                 <label className="mb-1 block text-sm font-semibold text-slate-700" htmlFor="stock">
-                  Stok Awal (porsi)
+                  {isEdit ? "Stok (ubah di Kelola Stok)" : "Stok Awal (porsi)"}
                 </label>
                 <input
                   id="stock"
                   type="number"
                   min="0"
-                  className={input}
+                  disabled={isEdit}
+                  className={`${input} disabled:bg-slate-100 disabled:text-slate-500`}
                   value={form.stock}
                   onChange={setField("stock")}
                   placeholder="20"
@@ -433,7 +502,7 @@ export default function AddMenuPage() {
                 ) : (
                   <PackagePlus className="h-4 w-4" />
                 )}
-                {submitting ? "Menyimpan..." : "Simpan"}
+                {submitting ? "Menyimpan..." : isEdit ? "Simpan Perubahan" : "Simpan"}
               </button>
             </div>
           </form>

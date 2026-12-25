@@ -59,7 +59,7 @@ export default function OrderHistoryPage() {
     [user.customerId],
     { refreshOn: [STORAGE_KEYS.feedbacks] }
   );
-  const menus = useAsync(() => menuService.getAll(), [], {
+  const menus = useAsync(() => menuService.getOrderable(), [], {
     refreshOn: [STORAGE_KEYS.menus],
   });
   useLiveRefresh(orders.reload, 6000);

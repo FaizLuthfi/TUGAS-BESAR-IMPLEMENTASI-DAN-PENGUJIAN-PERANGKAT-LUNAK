@@ -86,6 +86,29 @@ const materialUsageForMenu = (menu, matId) => {
   return menu?.materialIds?.includes(matId) ? 1 : 0;
 };
 
+const calculateMaterialsUsed = (items, menus, materials) => {
+  const used = {};
+  for (const mat of materials) {
+    const total = items.reduce((sum, it) => {
+      const menu = menus.find((x) => x.menuId === it.menuId);
+      return sum + materialUsageForMenu(menu, mat.id) * it.quantity;
+    }, 0);
+    if (total > 0) used[mat.id] = total;
+  }
+  return used;
+};
+
+const adjustMaterials = (materials, used, sign) =>
+  materials.map((mat) =>
+    used[mat.id]
+      ? {
+          ...mat,
+          quantity: mat.quantity + sign * used[mat.id],
+          lastUpdated: new Date().toISOString(),
+        }
+      : mat
+  );
+
 const consumeStock = (cartItems) => {
   const menus = readJSON(STORAGE_KEYS.menus, []);
   const materials = readJSON(STORAGE_KEYS.materials, []);
@@ -102,23 +125,24 @@ const consumeStock = (cartItems) => {
     return ci ? { ...m, stock: m.stock - ci.quantity } : m;
   });
 
-  const nextMaterials = materials.map((mat) => {
-    let used = 0;
-    for (const ci of cartItems) {
-      const menu = menus.find((x) => x.menuId === ci.menuId);
-      used += materialUsageForMenu(menu, mat.id) * ci.quantity;
-    }
-    return used > 0
-      ? {
-        ...mat,
-        quantity: Math.max(0, mat.quantity - used),
-        lastUpdated: new Date().toISOString(),
-      }
-      : mat;
-  });
+  const materialsUsed = calculateMaterialsUsed(cartItems, menus, materials);
+  const short = new Set(
+    materials.filter((mat) => (materialsUsed[mat.id] || 0) > mat.quantity).map((mat) => mat.id)
+  );
+  if (short.size > 0) {
+    const names = cartItems
+      .map((ci) => menus.find((m) => m.menuId === ci.menuId))
+      .filter((menu) => [...short].some((id) => materialUsageForMenu(menu, id) > 0))
+      .map((menu) => menu.name);
+    throw new ApiError(
+      `Bahan baku tidak mencukupi untuk: ${names.join(", ")}. Kurangi jumlah pesanan.`,
+      409
+    );
+  }
 
   writeJSON(STORAGE_KEYS.menus, nextMenus);
-  writeJSON(STORAGE_KEYS.materials, nextMaterials);
+  writeJSON(STORAGE_KEYS.materials, adjustMaterials(materials, materialsUsed, -1));
+  return materialsUsed;
 };
 
 const restoreStock = (order) => {
@@ -130,19 +154,12 @@ const restoreStock = (order) => {
     return oi ? { ...m, stock: m.stock + oi.quantity } : m;
   });
 
-  const nextMaterials = materials.map((mat) => {
-    let used = 0;
-    for (const oi of order.items) {
-      const menu = menus.find((x) => x.menuId === oi.menuId);
-      used += materialUsageForMenu(menu, mat.id) * oi.quantity;
-    }
-    return used > 0
-      ? { ...mat, quantity: mat.quantity + used, lastUpdated: new Date().toISOString() }
-      : mat;
-  });
+  // Pakai catatan bahan saat pesanan dibuat; resep menu bisa saja sudah diedit.
+  const materialsUsed =
+    order.materialsUsed ?? calculateMaterialsUsed(order.items, menus, materials);
 
   writeJSON(STORAGE_KEYS.menus, nextMenus);
-  writeJSON(STORAGE_KEYS.materials, nextMaterials);
+  writeJSON(STORAGE_KEYS.materials, adjustMaterials(materials, materialsUsed, 1));
 };
 
 export const orderService = {
@@ -156,7 +173,7 @@ export const orderService = {
         if (![PAYMENT_METHOD.QRIS, PAYMENT_METHOD.TUNAI].includes(paymentMethod))
           throw new ApiError("Metode pembayaran tidak valid", 400);
 
-        consumeStock(cartItems);
+        const materialsUsed = consumeStock(cartItems);
 
         const orderId = genId("ORD");
         const items = cartItems.map((ci, i) =>
@@ -169,7 +186,7 @@ export const orderService = {
             note: ci.note || "",
           })
         );
-        const order = createOrder({
+        const order = { materialsUsed, ...createOrder({
           orderId,
           customerId: customer.customerId,
           customerName: customer.username,
@@ -184,7 +201,7 @@ export const orderService = {
               updatedBy: customer.customerId,
             }),
           ],
-        });
+        }) };
         const orders = readJSON(STORAGE_KEYS.orders, []);
         writeJSON(STORAGE_KEYS.orders, [order, ...orders]);
 

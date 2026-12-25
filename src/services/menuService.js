@@ -16,6 +16,7 @@ function mapMenu(r) {
     description: r.description || "",
     price: Number(r.price),
     stock: Number(r.stock),
+    available: Number(r.available ?? r.stock),
     category: r.category || "Makanan",
     emoji: r.emoji || "🍽️",
     imageUrl: r.image_url || "",
@@ -24,13 +25,29 @@ function mapMenu(r) {
   };
 }
 
+// Mode mock: porsi yang bisa dipesan, dibatasi stok menu dan bahan baku (sama seperti backend).
+function withAvailable(menu) {
+  const stocks = readJSON(STORAGE_KEYS.materials, []);
+  const portions = (menu.materials || []).map((m) => {
+    const material = stocks.find((x) => x.id === m.materialId);
+    return material ? Math.floor(material.quantity / m.quantityNeeded) : Infinity;
+  });
+  return { ...menu, available: Math.min(menu.stock, ...portions) };
+}
+
 export const menuService = {
   async getAll() {
     if (USE_MOCK) {
-      return mockRequest(() => readJSON(STORAGE_KEYS.menus, []));
+      return mockRequest(() => readJSON(STORAGE_KEYS.menus, []).map(withAvailable));
     }
     const payload = await apiRequest("/api/menu");
     return { status: 200, ok: true, data: (payload.items || []).map(mapMenu) };
+  },
+
+  // Untuk halaman customer: `stock` berisi porsi yang benar-benar bisa dipesan.
+  async getOrderable() {
+    const res = await this.getAll();
+    return { ...res, data: res.data.map((m) => ({ ...m, stock: m.available })) };
   },
 
   async getById(menuId) {
@@ -105,6 +122,53 @@ export const menuService = {
     });
     emitRefresh(STORAGE_KEYS.menus);
     return { status: 201, ok: true, data: mapMenu(payload.item), message: payload.message };
+  },
+
+  async update(menuId, { name, description, price, category, emoji, imageUrl, materials }) {
+    if (USE_MOCK) {
+      return mockRequest(() => {
+        if (!name?.trim() || !description?.trim() || price === "" || !materials?.length)
+          throw new ApiError("Data belum lengkap", 400);
+        if (!(Number(price) > 0)) throw new ApiError("Harga harus berupa angka lebih dari 0", 400);
+        const menus = readJSON(STORAGE_KEYS.menus, []);
+        const idx = menus.findIndex((m) => m.menuId === menuId);
+        if (idx < 0) throw new ApiError("Menu tidak ditemukan", 404);
+        const lower = name.trim().toLowerCase();
+        if (menus.some((m, i) => i !== idx && m.name.toLowerCase() === lower))
+          throw new ApiError("Nama menu sudah ada", 409);
+        menus[idx] = createMenuItem({
+          menuId,
+          name: name.trim(),
+          description: description.trim(),
+          price,
+          stock: menus[idx].stock,
+          category,
+          emoji,
+          imageUrl,
+          materials,
+        });
+        writeJSON(STORAGE_KEYS.menus, menus);
+        return menus[idx];
+      });
+    }
+
+    const payload = await apiRequest(`/api/menu/${menuId}`, {
+      method: "PUT",
+      body: {
+        name,
+        description,
+        price,
+        category,
+        emoji,
+        image_url: imageUrl || null,
+        materials: materials.map((m) => ({
+          material_id: m.materialId,
+          quantity_needed: m.quantityNeeded,
+        })),
+      },
+    });
+    emitRefresh(STORAGE_KEYS.menus);
+    return { status: 200, ok: true, data: mapMenu(payload.item), message: payload.message };
   },
 
   async updateStock(menuId, newStock) {

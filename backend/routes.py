@@ -1,6 +1,6 @@
 """
 routes.py — logika bisnis Warkop99:
-  Menu          : GET/POST /api/menu, GET /api/menu/<id>, PATCH /api/menu/<id>/stock, DELETE /api/menu/<id>
+  Menu          : GET/POST /api/menu, GET/PUT /api/menu/<id>, PATCH /api/menu/<id>/stock, DELETE /api/menu/<id>
   Materials     : GET/POST /api/materials, PUT /api/materials/<id>, PATCH /api/materials/<id>/adjust
   Orders        : POST /api/orders, GET /api/orders, GET /api/orders/<id>, POST /api/orders/<id>/pay
                   GET /api/employee/orders, GET /api/employee/orders/<id>,
@@ -58,11 +58,23 @@ def _create_notification(cur, target, title, message, user_id=None, order_id=Non
     )
 
 
+# available = porsi yang benar-benar bisa dipesan: dibatasi stok menu DAN bahan baku.
+MENU_SELECT = """
+    SELECT m.*, (m.available > 0) AS tersedia FROM (
+        SELECT mi.menu_id, mi.name, mi.description, mi.price, mi.stock, mi.category, mi.emoji,
+               mi.image_url, LEAST(mi.stock, COALESCE((
+                   SELECT MIN(mt.quantity / mm.quantity_needed)
+                   FROM menu_materials mm JOIN materials mt ON mt.material_id = mm.material_id
+                   WHERE mm.menu_id = mi.menu_id
+               ), mi.stock)) AS available
+        FROM menu_items mi WHERE mi.is_active
+    ) m
+"""
+
+
 def _fetch_menu_row(cur, menu_id):
     cur.execute(
-        """SELECT menu_id, name, description, price, stock, category, emoji, image_url,
-                  (stock > 0) AS tersedia
-           FROM menu_items WHERE menu_id = %s AND is_active""",
+        MENU_SELECT + " WHERE m.menu_id = %s",
         (menu_id,),
     )
     item = cur.fetchone()
@@ -137,18 +149,55 @@ def _restore_order_stock(cur, order_id):
             "UPDATE menu_items SET stock = stock + %s WHERE menu_id = %s",
             (oi["quantity"], oi["menu_id"]),
         )
+
+    cur.execute(
+        "SELECT material_id, quantity FROM order_materials WHERE order_id = %s ORDER BY material_id",
+        (order_id,),
+    )
+    for used in cur.fetchall():
         cur.execute(
-            """SELECT material_id, quantity_needed FROM menu_materials
-               WHERE menu_id = %s ORDER BY material_id""",
-            (oi["menu_id"],),
+            """UPDATE materials SET quantity = quantity + %s, last_updated = now()
+               WHERE material_id = %s""",
+            (used["quantity"], used["material_id"]),
         )
-        for rel in cur.fetchall():
-            cur.execute(
-                """UPDATE materials
-                   SET quantity = quantity + %s, last_updated = now()
-                   WHERE material_id = %s""",
-                (rel["quantity_needed"] * oi["quantity"], rel["material_id"]),
-            )
+
+
+def _consume_materials(cur, order_id, menu_map, merged_qty):
+    """Kurangi bahan baku sesuai resep dan catat pemakaiannya. Kembalikan error jika bahan kurang.
+
+    Baris menu harus sudah dikunci (FOR UPDATE), supaya resep tidak berubah di tengah transaksi.
+    """
+    cur.execute(
+        """SELECT menu_id, material_id, quantity_needed FROM menu_materials
+           WHERE menu_id = ANY(%s)""",
+        (list(merged_qty),),
+    )
+    recipe = cur.fetchall()
+    needed = {}
+    for rel in recipe:
+        total = rel["quantity_needed"] * merged_qty[rel["menu_id"]]
+        needed[rel["material_id"]] = needed.get(rel["material_id"], 0) + total
+
+    cur.execute(
+        """SELECT material_id, quantity FROM materials
+           WHERE material_id = ANY(%s) ORDER BY material_id FOR UPDATE""",
+        (list(needed),),
+    )
+    short = {m["material_id"] for m in cur.fetchall() if m["quantity"] < needed[m["material_id"]]}
+    if short:
+        names = sorted({menu_map[rel["menu_id"]]["name"] for rel in recipe if rel["material_id"] in short})
+        return err(f"Bahan baku tidak mencukupi untuk: {', '.join(names)}. Kurangi jumlah pesanan.", 409)
+
+    for material_id in sorted(needed):
+        cur.execute(
+            "UPDATE materials SET quantity = quantity - %s, last_updated = now() WHERE material_id = %s",
+            (needed[material_id], material_id),
+        )
+        cur.execute(
+            "INSERT INTO order_materials (order_id, material_id, quantity) VALUES (%s, %s, %s)",
+            (order_id, material_id, needed[material_id]),
+        )
+    return None
 
 
 def change_status(cur, order_id, new_status, employee_id, invalid_msg=None, notif_title=None, notif_msg=None):
@@ -201,11 +250,7 @@ def change_status(cur, order_id, new_status, employee_id, invalid_msg=None, noti
 @bp.get("/api/menu")
 def list_menu():
     with get_conn().cursor() as cur:
-        cur.execute(
-            """SELECT menu_id, name, description, price, stock, category, emoji, image_url,
-                      (stock > 0) AS tersedia
-               FROM menu_items WHERE is_active ORDER BY menu_id"""
-        )
+        cur.execute(MENU_SELECT + " ORDER BY m.menu_id")
         items = cur.fetchall()
         cur.execute("SELECT menu_id, material_id, quantity_needed FROM menu_materials ORDER BY menu_id, material_id")
         rel_map = {}
@@ -229,20 +274,15 @@ def get_menu(menu_id):
     return ok({"item": item})
 
 
-@bp.post("/api/menu")
-@login_required("employee")
-def create_menu():
-    body, e = json_body()
-    if e:
-        return e
-
+def _parse_menu_form(body, with_stock):
+    """Validasi form tambah/edit menu. Returns (data, None) atau (None, error_response)."""
     name = str(body.get("name", "")).strip()
     description = str(body.get("description", "")).strip()
     category = str(body.get("category", "Makanan")).strip() or "Makanan"
     emoji = str(body.get("emoji", "")).strip() or ("🥤" if category == "Minuman" else "🍽️")
     image_url = body.get("image_url") or None
     raw_price = body.get("price")
-    raw_stock = body.get("stock", 0)
+    raw_stock = body.get("stock", 0) if with_stock else 0
     raw_materials = body.get("materials")
     raw_material_ids = body.get("material_ids")
 
@@ -251,68 +291,145 @@ def create_menu():
     if isinstance(raw_materials, list) and raw_materials:
         for m in raw_materials:
             if not isinstance(m, dict):
-                return err("Format bahan baku tidak valid.")
+                return None, err("Format bahan baku tidak valid.")
             mid = m.get("material_id")
             qty = m.get("quantity_needed", m.get("quantity", 1))
             try:
                 mid = int(mid)
                 qty = int(qty)
             except (TypeError, ValueError):
-                return err("Data belum lengkap")
+                return None, err("Data belum lengkap")
             if qty < 1:
-                return err("Jumlah bahan per porsi minimal 1.")
+                return None, err("Jumlah bahan per porsi minimal 1.")
             parsed_mats.append((mid, qty))
     elif isinstance(raw_material_ids, list) and raw_material_ids:
         for mid in raw_material_ids:
             try:
                 parsed_mats.append((int(mid), 1))
             except (TypeError, ValueError):
-                return err("Data belum lengkap")
+                return None, err("Data belum lengkap")
 
     if not name or not description or raw_price in (None, "") or raw_stock in (None, "") or not parsed_mats:
-        return err("Data belum lengkap")
+        return None, err("Data belum lengkap")
 
     try:
         price = int(raw_price)
         stock = int(raw_stock)
     except (TypeError, ValueError):
-        return err("Harga dan stok harus berupa angka.")
+        return None, err("Harga dan stok harus berupa angka.")
 
     if price <= 0:
-        return err("Harga harus berupa angka lebih dari 0")
+        return None, err("Harga harus berupa angka lebih dari 0")
     if stock < 0:
-        return err("Stok awal tidak valid")
+        return None, err("Stok awal tidak valid")
+
+    return {
+        "name": name,
+        "description": description,
+        "category": category,
+        "emoji": emoji,
+        "image_url": image_url,
+        "price": price,
+        "stock": stock,
+        "materials": dict(parsed_mats),
+    }, None
+
+
+def _check_menu_conflict(cur, data, menu_id=None):
+    """Nama harus unik di antara menu aktif, dan semua bahan harus terdaftar."""
+    cur.execute(
+        """SELECT 1 FROM menu_items
+           WHERE LOWER(name) = LOWER(%s) AND is_active AND menu_id IS DISTINCT FROM %s""",
+        (data["name"], menu_id),
+    )
+    if cur.fetchone():
+        return err("Nama menu sudah ada", 409)
+    cur.execute(
+        "SELECT COUNT(*) AS n FROM materials WHERE material_id = ANY(%s)",
+        (list(data["materials"]),),
+    )
+    if cur.fetchone()["n"] != len(data["materials"]):
+        return err("Bahan baku tidak ditemukan.", 404)
+    return None
+
+
+def _save_recipe(cur, menu_id, materials):
+    cur.execute("DELETE FROM menu_materials WHERE menu_id = %s", (menu_id,))
+    for material_id in sorted(materials):
+        cur.execute(
+            "INSERT INTO menu_materials (menu_id, material_id, quantity_needed) VALUES (%s, %s, %s)",
+            (menu_id, material_id, materials[material_id]),
+        )
+
+
+@bp.post("/api/menu")
+@login_required("employee")
+def create_menu():
+    body, e = json_body()
+    if e:
+        return e
+    data, e = _parse_menu_form(body, with_stock=True)
+    if e:
+        return e
 
     conn = get_conn()
     try:
         with conn, conn.cursor() as cur:
-            cur.execute(
-                "SELECT 1 FROM menu_items WHERE LOWER(name) = LOWER(%s) AND is_active",
-                (name,),
-            )
-            if cur.fetchone():
-                return err("Nama menu sudah ada", 409)
-
+            conflict = _check_menu_conflict(cur, data)
+            if conflict:
+                return conflict
             cur.execute(
                 """INSERT INTO menu_items (name, description, price, stock, category, emoji, image_url)
-                   VALUES (%s, %s, %s, %s, %s, %s, %s) RETURNING menu_id""",
-                (name, description, price, stock, category, emoji, image_url),
+                   VALUES (%(name)s, %(description)s, %(price)s, %(stock)s, %(category)s, %(emoji)s,
+                           %(image_url)s)
+                   RETURNING menu_id""",
+                data,
             )
             menu_id = cur.fetchone()["menu_id"]
-
-            for mid, qty in parsed_mats:
-                cur.execute(
-                    """INSERT INTO menu_materials (menu_id, material_id, quantity_needed)
-                       VALUES (%s, %s, %s)
-                       ON CONFLICT (menu_id, material_id)
-                       DO UPDATE SET quantity_needed = EXCLUDED.quantity_needed""",
-                    (menu_id, mid, qty),
-                )
+            _save_recipe(cur, menu_id, data["materials"])
             item = _fetch_menu_row(cur, menu_id)
     except psycopg2.Error:
         return err("Gagal menyimpan menu baru.", 500)
 
     return ok({"item": item}, message="Menu berhasil ditambahkan."), 201
+
+
+@bp.put("/api/menu/<int:menu_id>")
+@login_required("employee")
+def update_menu(menu_id):
+    """Edit detail menu. Stok sengaja tidak diubah di sini (lihat PATCH .../stock) supaya form
+    yang lama terbuka tidak menimpa stok yang sudah berkurang karena pesanan masuk."""
+    body, e = json_body()
+    if e:
+        return e
+    data, e = _parse_menu_form(body, with_stock=False)
+    if e:
+        return e
+
+    conn = get_conn()
+    try:
+        with conn, conn.cursor() as cur:
+            cur.execute(
+                "SELECT 1 FROM menu_items WHERE menu_id = %s AND is_active FOR UPDATE", (menu_id,)
+            )
+            if not cur.fetchone():
+                return err("Menu tidak ditemukan", 404)
+            conflict = _check_menu_conflict(cur, data, menu_id)
+            if conflict:
+                return conflict
+            cur.execute(
+                """UPDATE menu_items
+                   SET name = %(name)s, description = %(description)s, price = %(price)s,
+                       category = %(category)s, emoji = %(emoji)s, image_url = %(image_url)s
+                   WHERE menu_id = %(menu_id)s""",
+                {**data, "menu_id": menu_id},
+            )
+            _save_recipe(cur, menu_id, data["materials"])
+            item = _fetch_menu_row(cur, menu_id)
+    except psycopg2.Error:
+        return err("Gagal menyimpan perubahan menu.", 500)
+
+    return ok({"item": item}, message="Menu berhasil diperbarui.")
 
 
 @bp.patch("/api/menu/<int:menu_id>/stock")
@@ -553,17 +670,11 @@ def create_order():
                     "UPDATE menu_items SET stock = stock - %s WHERE menu_id = %s",
                     (merged_qty[i], i),
                 )
-                cur.execute(
-                    "SELECT material_id, quantity_needed FROM menu_materials WHERE menu_id = %s",
-                    (i,),
-                )
-                for rel in cur.fetchall():
-                    cur.execute(
-                        """UPDATE materials
-                           SET quantity = GREATEST(0, quantity - %s), last_updated = now()
-                           WHERE material_id = %s""",
-                        (rel["quantity_needed"] * merged_qty[i], rel["material_id"]),
-                    )
+
+            shortage = _consume_materials(cur, order_id, menu_map, merged_qty)
+            if shortage:
+                conn.rollback()  # batalkan order & pengurangan stok menu di atas
+                return shortage
 
             cur.execute(
                 "INSERT INTO order_status (order_id, status, updated_by) VALUES (%s, 'MENUNGGU', %s)",

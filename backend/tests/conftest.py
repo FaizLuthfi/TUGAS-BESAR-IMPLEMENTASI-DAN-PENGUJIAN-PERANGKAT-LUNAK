@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from werkzeug.security import generate_password_hash
 from psycopg2.extensions import parse_dsn
 
 URL = os.environ.get("TEST_DATABASE_URL")
@@ -23,8 +24,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import seed  # noqa: E402
 from app import app as flask_app  # noqa: E402
 
+# Hash murah khusus pengujian: akun demo dibuat ulang di setiap test.
+seed.generate_password_hash = lambda pw: generate_password_hash(pw, method="pbkdf2:sha256:1")
+
 TABLES = (
-    "notifications, feedbacks, payments, order_status, order_items, orders, "
+    "notifications, feedbacks, payments, order_status, order_materials, order_items, orders, "
     "menu_materials, menu_items, materials, users"
 )
 

@@ -66,6 +66,24 @@ CREATE TABLE IF NOT EXISTS order_items (
     note       TEXT         NOT NULL DEFAULT ''
 );
 
+-- Bahan yang benar-benar dipakai sebuah pesanan. Pembatalan mengembalikan stok dari sini,
+-- sehingga hasilnya tetap benar walau resep menu sudah diedit.
+CREATE TABLE IF NOT EXISTS order_materials (
+    order_id    INTEGER NOT NULL REFERENCES orders(order_id) ON DELETE CASCADE,
+    material_id INTEGER NOT NULL REFERENCES materials(material_id) ON DELETE CASCADE,
+    quantity    INTEGER NOT NULL CHECK (quantity > 0),
+    PRIMARY KEY (order_id, material_id)
+);
+-- Pesanan aktif dari versi lama belum punya catatan bahan: isi dari resep saat ini.
+INSERT INTO order_materials (order_id, material_id, quantity)
+SELECT o.order_id, mm.material_id, SUM(oi.quantity * mm.quantity_needed)
+FROM orders o
+JOIN order_items oi ON oi.order_id = o.order_id
+JOIN menu_materials mm ON mm.menu_id = oi.menu_id
+WHERE o.status NOT IN ('SELESAI', 'DIBATALKAN')
+  AND NOT EXISTS (SELECT 1 FROM order_materials om WHERE om.order_id = o.order_id)
+GROUP BY o.order_id, mm.material_id;
+
 CREATE TABLE IF NOT EXISTS order_status (
     status_id  SERIAL PRIMARY KEY,
     order_id   INTEGER     NOT NULL REFERENCES orders(order_id) ON DELETE CASCADE,

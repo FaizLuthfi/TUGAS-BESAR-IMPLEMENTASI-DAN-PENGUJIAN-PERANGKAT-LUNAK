@@ -97,7 +97,7 @@ export default function MenuCatalogPage() {
   const navigate = useNavigate();
   const location = useLocation();
 
-  const menus = useAsync(() => menuService.getAll(), [], { refreshOn: [STORAGE_KEYS.menus] });
+  const menus = useAsync(() => menuService.getOrderable(), [], { refreshOn: [STORAGE_KEYS.menus] });
   const orders = useAsync(
     () => orderService.getByCustomer(user.customerId),
     [user.customerId],
@@ -105,6 +105,11 @@ export default function MenuCatalogPage() {
   );
   useLiveRefresh(menus.reload, 5000);
   useLiveRefresh(orders.reload, 10000);
+
+  const { syncMenus } = cart;
+  useEffect(() => {
+    if (menus.data) syncMenus(menus.data);
+  }, [menus.data, syncMenus]);
 
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState(ALL);

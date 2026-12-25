@@ -17,6 +17,7 @@ PUBLIC = {
 }
 EMPLOYEE_ONLY = [
     ("POST", "/api/menu"),
+    ("PUT", "/api/menu/1"),
     ("PATCH", "/api/menu/1/stock"),
     ("DELETE", "/api/menu/1"),
     ("GET", "/api/materials"),

@@ -22,6 +22,7 @@ import { PAYMENT_METHOD, STORAGE_KEYS } from "../../models/constants";
 import { useAsync } from "../../hooks/useAsync";
 import { useAuth } from "../../hooks/useAuth";
 import { useCart } from "../../hooks/useCart";
+import { useLiveRefresh } from "../../hooks/useLiveRefresh";
 import EmptyState from "../../components/EmptyState";
 import Modal from "../../components/Modal";
 import QrPaymentModal from "../../components/QrPaymentModal";
@@ -32,10 +33,16 @@ export default function CartPage() {
   const cart = useCart();
   const navigate = useNavigate();
 
-  const menus = useAsync(() => menuService.getAll(), [], { refreshOn: [STORAGE_KEYS.menus] });
+  const menus = useAsync(() => menuService.getOrderable(), [], { refreshOn: [STORAGE_KEYS.menus] });
   const orders = useAsync(() => orderService.getByCustomer(user.customerId), [user.customerId], {
     refreshOn: [STORAGE_KEYS.orders],
   });
+  useLiveRefresh(menus.reload, 5000);
+
+  const { syncMenus } = cart;
+  useEffect(() => {
+    if (menus.data) syncMenus(menus.data);
+  }, [menus.data, syncMenus]);
 
   const [address, setAddress] = useState("");
   const [payment, setPayment] = useState(PAYMENT_METHOD.QRIS);
