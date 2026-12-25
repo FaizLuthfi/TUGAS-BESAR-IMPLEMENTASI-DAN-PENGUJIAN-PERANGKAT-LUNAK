@@ -3,7 +3,10 @@
 from pathlib import Path
 import os
 import psycopg2
+from dotenv import load_dotenv
 from werkzeug.security import generate_password_hash
+
+load_dotenv(Path(__file__).parent / ".env")
 
 DATABASE_URL = os.environ.get("DATABASE_URL")
 DB_HOST = os.environ.get("DB_HOST", "localhost")

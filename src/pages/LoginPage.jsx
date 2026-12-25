@@ -11,7 +11,6 @@ import {
   EyeOff,
   Loader2,
   LogIn,
-  RotateCcw,
   User,
   UserPlus,
 } from "lucide-react";
@@ -27,8 +26,6 @@ export default function LoginPage() {
     role: currentRole,
     login,
     register,
-    quickLogin,
-    resetData,
     loading,
     error,
     clearError,
@@ -38,7 +35,6 @@ export default function LoginPage() {
   const [role, setRole] = useState(ROLES.CUSTOMER);
   const [form, setForm] = useState(EMPTY);
   const [showPwd, setShowPwd] = useState(false);
-  const [info, setInfo] = useState("");
 
   if (isAuthenticated) {
     const from = location.state?.from;
@@ -53,33 +49,17 @@ export default function LoginPage() {
 
   const switchMode = (m) => {
     setMode(m);
-    setInfo("");
     clearError();
   };
 
   const submit = async (e) => {
     e.preventDefault();
-    setInfo("");
     clearError();
     if (mode === "login") {
       await login({ username: form.username, password: form.password, role });
     } else {
       await register(form);
     }
-  };
-
-  const handleQuick = async (r) => {
-    setInfo("");
-    clearError();
-    await quickLogin(r);
-  };
-
-  const handleReset = () => {
-    if (!window.confirm("Kembalikan semua data ke kondisi awal (seed)? Semua perubahan akan hilang.")) return;
-    clearError();
-    resetData();
-    setForm(EMPTY);
-    setInfo("Data awal berhasil dikembalikan.");
   };
 
   const input =
@@ -114,7 +94,9 @@ export default function LoginPage() {
             </li>
           </ul>
         </div>
-        <p className="text-xs text-amber-100/50">{USE_MOCK ? "Mode simulasi · data tersimpan di localStorage" : "Terhubung ke backend Flask"}</p>
+        {USE_MOCK && (
+          <p className="text-xs text-amber-100/50">Mode simulasi · data tersimpan di localStorage</p>
+        )}
       </section>
 
       <section className="flex flex-1 items-center justify-center px-4 py-10">
@@ -247,13 +229,6 @@ export default function LoginPage() {
                 <span>{error}</span>
               </div>
             )}
-            {info && (
-              <div className="flex items-start gap-2 rounded-lg border border-green-200 bg-green-50 px-3 py-2 text-sm text-green-700">
-                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
-                <span>{info}</span>
-              </div>
-            )}
-
             <button
               type="submit"
               disabled={loading}
@@ -269,49 +244,6 @@ export default function LoginPage() {
               {mode === "login" ? "Masuk" : "Daftar & Masuk"}
             </button>
           </form>
-
-          {mode === "login" && (
-            <p className="mt-3 rounded-lg bg-stone-50 px-3 py-2 text-xs text-stone-500">
-              Akun demo — Customer: <b>customer</b> / <b>customer123</b> · Pegawai: <b>pegawai</b> /{" "}
-              <b>pegawai123</b>
-            </p>
-          )}
-
-          <div className="my-6 flex items-center gap-3 text-xs text-stone-400">
-            <span className="h-px flex-1 bg-stone-200" />
-            MASUK CEPAT (DEMO)
-            <span className="h-px flex-1 bg-stone-200" />
-          </div>
-
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              disabled={loading}
-              onClick={() => handleQuick(ROLES.CUSTOMER)}
-              className="flex items-center justify-center gap-2 rounded-lg border border-amber-600 px-3 py-2.5 text-sm font-semibold text-amber-800 hover:bg-amber-50 disabled:opacity-60"
-            >
-              <User className="h-4 w-4" />
-              Demo Customer
-            </button>
-            <button
-              type="button"
-              disabled={loading}
-              onClick={() => handleQuick(ROLES.EMPLOYEE)}
-              className="flex items-center justify-center gap-2 rounded-lg border border-emerald-600 px-3 py-2.5 text-sm font-semibold text-emerald-800 hover:bg-emerald-50 disabled:opacity-60"
-            >
-              <Briefcase className="h-4 w-4" />
-              Demo Pegawai
-            </button>
-          </div>
-
-          <button
-            type="button"
-            onClick={handleReset}
-            className="mt-4 flex w-full items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold text-stone-500 hover:bg-stone-100"
-          >
-            <RotateCcw className="h-4 w-4" />
-            Reset Data Awal (Seed)
-          </button>
         </div>
       </section>
     </div>

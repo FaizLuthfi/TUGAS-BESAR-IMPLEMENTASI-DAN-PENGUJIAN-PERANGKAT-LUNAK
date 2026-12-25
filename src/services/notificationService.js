@@ -45,10 +45,7 @@ export const notificationService = {
     if (USE_MOCK) {
       return this.getFor({ target, userId });
     }
-    const q = new URLSearchParams({ target });
-    if (userId !== null && userId !== undefined) q.set("user_id", String(userId));
-    const payload = await apiRequest(`/api/notifications?${q.toString()}`, {
-      skipNetworkCheck: true,
+    const payload = await apiRequest("/api/notifications", {
     });
     return (payload.notifications || []).map(mapNotif);
   },
@@ -65,8 +62,6 @@ export const notificationService = {
     }
     await apiRequest("/api/notifications/read-all", {
       method: "POST",
-      body: { target, user_id: userId },
-      skipNetworkCheck: true,
     });
     emitRefresh(STORAGE_KEYS.notifications);
   },
@@ -81,7 +76,6 @@ export const notificationService = {
     }
     await apiRequest(`/api/notifications/${notifId}/read`, {
       method: "PATCH",
-      skipNetworkCheck: true,
     });
     emitRefresh(STORAGE_KEYS.notifications);
   },
@@ -94,11 +88,8 @@ export const notificationService = {
       writeJSON(STORAGE_KEYS.notifications, list);
       return;
     }
-    const q = new URLSearchParams({ target });
-    if (userId !== null && userId !== undefined) q.set("user_id", String(userId));
-    await apiRequest(`/api/notifications?${q.toString()}`, {
+    await apiRequest("/api/notifications", {
       method: "DELETE",
-      skipNetworkCheck: true,
     });
     emitRefresh(STORAGE_KEYS.notifications);
   },

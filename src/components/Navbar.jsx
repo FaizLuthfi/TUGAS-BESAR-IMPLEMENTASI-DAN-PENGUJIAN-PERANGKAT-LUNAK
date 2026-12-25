@@ -14,7 +14,6 @@ import {
   LogOut,
   Menu as MenuIcon,
   PackagePlus,
-  Repeat,
   ShoppingCart,
   Trash2,
   User,
@@ -26,7 +25,6 @@ import { useCart } from "../hooks/useCart";
 import { useNotifications } from "../hooks/useNotifications";
 import { homePath } from "../utils/routes";
 import { formatDateTime } from "../utils/format";
-import NetworkToggle from "./NetworkToggle";
 import { ROLES } from "../models/constants";
 
 const CUSTOMER_LINKS = [
@@ -49,7 +47,7 @@ const EMPLOYEE_LINKS = [
 ];
 
 export default function Navbar() {
-  const { user, isCustomer, isEmployee, logout, switchRole } = useAuth();
+  const { user, isCustomer, isEmployee, logout } = useAuth();
   const { totalItems } = useCart();
   const { notifications, unreadCount, markAllRead, markRead, clearAll } = useNotifications();
   const navigate = useNavigate();
@@ -92,15 +90,6 @@ export default function Navbar() {
     navigate("/login", { replace: true });
   };
 
-  const handleSwitch = async () => {
-    const target = isCustomer ? ROLES.EMPLOYEE : ROLES.CUSTOMER;
-    const res = await switchRole(target);
-    if (res.ok) {
-      setMobileOpen(false);
-      navigate(homePath(target));
-    }
-  };
-
   const openNotif = (n) => {
     markRead(n.notifId);
     setBellOpen(false);
@@ -139,10 +128,6 @@ export default function Navbar() {
         </nav>
 
         <div className="ml-auto flex items-center gap-2">
-          <div className="hidden md:block">
-            <NetworkToggle />
-          </div>
-
           {isCustomer && (
             <button
               type="button"
@@ -223,15 +208,6 @@ export default function Navbar() {
           </div>
 
           <div className="hidden items-center gap-1 lg:flex">
-            <button
-              type="button"
-              onClick={handleSwitch}
-              className={`flex items-center gap-1.5 rounded-lg px-2.5 py-2 text-xs font-semibold ${theme.btn}`}
-              title="Demo: ganti peran tanpa login ulang"
-            >
-              <Repeat className="h-4 w-4" />
-              {isCustomer ? "Ganti ke Pegawai" : "Ganti ke Customer"}
-            </button>
             <span className="max-w-[8rem] truncate px-2 text-sm font-semibold">
               {user?.name || user?.username}
             </span>
@@ -274,15 +250,6 @@ export default function Navbar() {
             ))}
           </nav>
           <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-white/10 pt-3">
-            <NetworkToggle />
-            <button
-              type="button"
-              onClick={handleSwitch}
-              className={`flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold ${theme.btn}`}
-            >
-              <Repeat className="h-4 w-4" />
-              {isCustomer ? "Ganti ke Pegawai" : "Ganti ke Customer"}
-            </button>
             <button
               type="button"
               onClick={handleLogout}

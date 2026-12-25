@@ -5,11 +5,6 @@ import { readJSON, writeJSON, removeKey, genId } from "./storage";
 import { mockRequest, ApiError } from "./network";
 import { USE_MOCK, apiRequest } from "./api";
 
-const DEMO_CREDS = {
-  [ROLES.CUSTOMER]: { username: "customer", password: "customer123" },
-  [ROLES.EMPLOYEE]: { username: "pegawai", password: "pegawai123" },
-};
-
 function normalizeUser(u, fallbackRole = ROLES.CUSTOMER) {
   const role = u.role === "pegawai" || u.role === "employee" ? ROLES.EMPLOYEE : fallbackRole;
   if (role === ROLES.EMPLOYEE) {
@@ -59,7 +54,7 @@ export const authService = {
         const session = { role, user: safe };
         writeJSON(STORAGE_KEYS.session, session);
         return session;
-      }, { skipNetworkCheck: true });
+      });
     }
 
     if (!username?.trim() || !password?.trim())
@@ -67,31 +62,10 @@ export const authService = {
     const payload = await apiRequest("/api/auth/login", {
       method: "POST",
       body: { username: username.trim(), password, role },
-      skipNetworkCheck: true,
     });
-    const session = normalizeUser(payload.user, role);
+    const session = { ...normalizeUser(payload.user, role), token: payload.token };
     writeJSON(STORAGE_KEYS.session, session);
     return { status: 200, ok: true, data: session };
-  },
-
-  async quickLogin(role) {
-    if (USE_MOCK) {
-      return mockRequest(() => {
-        const list =
-          role === ROLES.EMPLOYEE
-            ? readJSON(STORAGE_KEYS.employees, [])
-            : readJSON(STORAGE_KEYS.customers, []);
-        const user = list[0];
-        if (!user) throw new ApiError("Data pengguna tidak ditemukan", 404);
-        const { password: _pw, ...safe } = user;
-        const session = { role, user: safe };
-        writeJSON(STORAGE_KEYS.session, session);
-        return session;
-      }, { skipNetworkCheck: true });
-    }
-
-    const creds = DEMO_CREDS[role] || DEMO_CREDS[ROLES.CUSTOMER];
-    return this.login({ ...creds, role });
   },
 
   async register({ username, email, phone, password }) {
@@ -116,7 +90,7 @@ export const authService = {
         const session = { role: ROLES.CUSTOMER, user: safe };
         writeJSON(STORAGE_KEYS.session, session);
         return session;
-      }, { skipNetworkCheck: true });
+      });
     }
 
     if (![username, email, phone, password].every((v) => v?.trim()))
@@ -130,33 +104,16 @@ export const authService = {
         phone: phone.trim(),
         password,
       },
-      skipNetworkCheck: true,
     });
-    const session = normalizeUser(payload.user, ROLES.CUSTOMER);
+    const session = { ...normalizeUser(payload.user, ROLES.CUSTOMER), token: payload.token };
     writeJSON(STORAGE_KEYS.session, session);
     return { status: 201, ok: true, data: session };
-  },
-
-  async forgotPassword({ username, nama, newPassword }) {
-    if (USE_MOCK) {
-      return mockRequest(() => {
-        if (!username?.trim() || !nama?.trim())
-          throw new ApiError("Username dan nama lengkap wajib diisi.", 400);
-        throw new ApiError("Fitur reset password memerlukan koneksi backend Flask.", 501);
-      }, { skipNetworkCheck: true });
-    }
-    const payload = await apiRequest("/api/auth/forgot-password", {
-      method: "POST",
-      body: { username, nama, new_password: newPassword || "" },
-      skipNetworkCheck: true,
-    });
-    return { status: 200, ok: true, data: payload };
   },
 
   async logout() {
     if (!USE_MOCK) {
       try {
-        await apiRequest("/api/auth/logout", { method: "POST", skipNetworkCheck: true });
+        await apiRequest("/api/auth/logout", { method: "POST" });
       } catch {
         // tetap hapus sesi lokal
       }
@@ -164,14 +121,12 @@ export const authService = {
     return mockRequest(() => {
       removeKey(STORAGE_KEYS.session);
       return true;
-    }, { skipNetworkCheck: true });
+    });
   },
 
   getSession() {
-    return readJSON(STORAGE_KEYS.session, null);
-  },
-
-  switchRole(role) {
-    return this.quickLogin(role);
+    const session = readJSON(STORAGE_KEYS.session, null);
+    // Sesi tanpa token (sisa mode mock / versi lama) tidak berlaku di mode API.
+    return USE_MOCK || session?.token ? session : null;
   },
 };
