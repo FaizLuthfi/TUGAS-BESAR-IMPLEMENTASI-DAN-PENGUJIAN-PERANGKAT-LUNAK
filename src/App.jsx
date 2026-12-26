@@ -26,13 +26,16 @@ import OrderManagementPage from "./pages/employee/OrderManagementPage";
 import StockManagementPage from "./pages/employee/StockManagementPage";
 import AddMenuPage from "./pages/employee/AddMenuPage";
 import MenuManagementPage from "./pages/employee/MenuManagementPage";
+import DailyReportPage from "./pages/employee/DailyReportPage";
 import EmployeeOrderHistoryPage from "./pages/employee/EmployeeOrderHistoryPage";
 
 function AppShell() {
   return (
-    <div className="min-h-screen bg-stone-50 text-stone-800">
-      <Navbar />
-      <ToastContainer />
+    <div className="min-h-screen bg-stone-50 text-stone-800 print:min-h-0 print:bg-white">
+      <div className="no-print contents">
+        <Navbar />
+        <ToastContainer />
+      </div>
       <main>
         <Outlet />
       </main>
@@ -78,6 +81,7 @@ export default function App() {
           <Route path="/pegawai/menu/:menuId/edit" element={<AddMenuPage key="edit" />} />
           <Route path="/pegawai/menu" element={<MenuManagementPage />} />
           <Route path="/pegawai/riwayat" element={<EmployeeOrderHistoryPage />} />
+          <Route path="/pegawai/laporan" element={<DailyReportPage />} />
           <Route path="/pegawai/notifikasi" element={<NotificationsPage />} />
           <Route path="/pegawai/akun" element={<AccountPage />} />
         </Route>

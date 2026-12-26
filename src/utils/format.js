@@ -10,6 +10,37 @@ export const formatDateTime = (iso) =>
     minute: "2-digit",
   });
 
+// Laporan memakai waktu Indonesia Barat, apa pun zona waktu perangkatnya.
+const WIB = "Asia/Jakarta";
+
+/** Tanggal WIB dalam format YYYY-MM-DD. */
+export const toWibDate = (value = new Date()) =>
+  new Intl.DateTimeFormat("en-CA", {
+    timeZone: WIB,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date(value));
+
+export const formatWibTime = (iso) =>
+  new Date(iso).toLocaleTimeString("id-ID", { timeZone: WIB, hour: "2-digit", minute: "2-digit" });
+
+/** "2026-03-10" -> "Selasa, 10 Maret 2026" */
+export const formatLongDate = (date) =>
+  new Date(`${date}T00:00:00Z`).toLocaleDateString("id-ID", {
+    timeZone: "UTC",
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
+
+export const addDays = (date, days) => {
+  const d = new Date(`${date}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+};
+
 export const formatRelativeTime = (iso) => {
   if (!iso) return "";
   const diffSec = Math.floor((Date.now() - new Date(iso).getTime()) / 1000);

@@ -5,6 +5,7 @@ routes.py — logika bisnis Warkop99:
   Orders        : POST /api/orders, GET /api/orders, GET /api/orders/<id>, POST /api/orders/<id>/pay
                   GET /api/employee/orders, GET /api/employee/orders/<id>,
                   POST /api/employee/orders/<id>/accept, PATCH /api/employee/orders/<id>/status
+  Reports       : GET /api/employee/reports/daily?date=YYYY-MM-DD
   Feedback      : POST /api/feedback, GET /api/feedback, GET /api/feedback/summary
   Notifications : GET /api/notifications, PATCH /api/notifications/<id>/read,
                   POST /api/notifications/read-all, DELETE /api/notifications
@@ -12,6 +13,8 @@ routes.py — logika bisnis Warkop99:
 Semua route kecuali GET /api/menu wajib token. Identitas dan peran selalu diambil dari g.user
 (token), bukan dari body atau query string.
 """
+
+from datetime import datetime
 
 import psycopg2
 from flask import Blueprint, g, request
@@ -40,6 +43,8 @@ TRANSITIONS = {
 }
 PAYMENT_METHODS = ("QRIS", "CASH", "TUNAI")
 DELIVERY_FEE = 5000
+REPORT_TIMEZONE = "Asia/Jakarta"  # hari laporan dihitung dalam WIB, bukan zona waktu server
+TOP_MENU_LIMIT = 5
 MAX_QTY_PER_ITEM = 99
 
 
@@ -868,6 +873,107 @@ def update_status(order_id):
             return e_status
         order = fetch_order(cur, order_id)
     return ok({"order": order}, message="Status pesanan berhasil diperbarui.")
+
+
+# ================================================================ REPORTS (Employee)
+@bp.get("/api/employee/reports/daily")
+@login_required("employee")
+def daily_report():
+    """Laporan transaksi satu hari (WIB) berdasarkan tanggal pesanan dibuat. Default: hari ini.
+
+    Pendapatan hanya dihitung dari pesanan yang SELESAI dan pembayarannya PAID.
+    """
+    raw_date = request.args.get("date", "").strip()
+    day = None
+    if raw_date:
+        try:
+            day = datetime.strptime(raw_date, "%Y-%m-%d").date()
+        except ValueError:
+            return err("Format tanggal harus YYYY-MM-DD.")
+
+    with get_conn().cursor() as cur:
+        if day is None:
+            cur.execute("SELECT (now() AT TIME ZONE %s)::date AS today", (REPORT_TIMEZONE,))
+            day = cur.fetchone()["today"]
+        cur.execute(
+            """SELECT o.order_id, o.order_date, o.status, o.subtotal, o.delivery_fee, o.total_price,
+                      u.nama AS customer_nama, p.method, p.status AS payment_status
+               FROM orders o
+               JOIN users u ON u.user_id = o.customer_id
+               JOIN payments p ON p.order_id = o.order_id
+               WHERE o.order_date >= %(day)s::date::timestamp AT TIME ZONE %(tz)s
+                 AND o.order_date < (%(day)s::date + 1)::timestamp AT TIME ZONE %(tz)s
+               ORDER BY o.order_date, o.order_id""",
+            {"day": day, "tz": REPORT_TIMEZONE},
+        )
+        orders = cur.fetchall()
+        cur.execute(
+            """SELECT order_id, name, quantity, quantity * unit_price AS subtotal
+               FROM order_items WHERE order_id = ANY(%s) ORDER BY item_id""",
+            ([o["order_id"] for o in orders],),
+        )
+        items = cur.fetchall()
+
+    items_by_order = {}
+    for item in items:
+        items_by_order.setdefault(item["order_id"], []).append(item)
+
+    summary = {
+        "total_orders": len(orders),
+        "completed_orders": sum(o["status"] == "SELESAI" for o in orders),
+        "cancelled_orders": sum(o["status"] == "DIBATALKAN" for o in orders),
+        "active_orders": sum(o["status"] not in FINAL_STATUSES for o in orders),
+        "paid_orders": 0,  # pesanan yang dihitung sebagai pendapatan
+        "revenue": 0,
+        "menu_revenue": 0,
+        "delivery_revenue": 0,
+        "refunded_orders": sum(o["payment_status"] == "REFUNDED" for o in orders),
+        "refunded_amount": sum(o["total_price"] for o in orders if o["payment_status"] == "REFUNDED"),
+    }
+    methods = {m: {"method": m, "orders": 0, "revenue": 0} for m in ("QRIS", "CASH")}
+    menus = {}
+    transactions = []
+    for o in orders:
+        order_items = items_by_order.get(o["order_id"], [])
+        counted = o["status"] == "SELESAI" and o["payment_status"] == "PAID"
+        if counted:
+            summary["paid_orders"] += 1
+            summary["revenue"] += o["total_price"]
+            summary["menu_revenue"] += o["subtotal"]
+            summary["delivery_revenue"] += o["delivery_fee"]
+            methods[o["method"]]["orders"] += 1
+            methods[o["method"]]["revenue"] += o["total_price"]
+            for item in order_items:
+                menu = menus.setdefault(item["name"], {"name": item["name"], "quantity": 0, "revenue": 0})
+                menu["quantity"] += item["quantity"]
+                menu["revenue"] += item["subtotal"]
+        transactions.append(
+            {
+                "order_id": o["order_id"],
+                "order_date": o["order_date"].isoformat(),
+                "customer_name": o["customer_nama"],
+                "items": [{"name": i["name"], "quantity": i["quantity"]} for i in order_items],
+                "status": o["status"],
+                "payment_method": o["method"],
+                "payment_status": o["payment_status"],
+                "total_price": o["total_price"],
+                "counted": counted,
+            }
+        )
+
+    top_menus = sorted(menus.values(), key=lambda m: (-m["quantity"], -m["revenue"], m["name"]))
+    return ok(
+        {
+            "report": {
+                "date": day.isoformat(),
+                "timezone": REPORT_TIMEZONE,
+                "summary": summary,
+                "payment_methods": list(methods.values()),
+                "top_menus": top_menus[:TOP_MENU_LIMIT],
+                "transactions": transactions,
+            }
+        }
+    )
 
 
 # ================================================================ FEEDBACK

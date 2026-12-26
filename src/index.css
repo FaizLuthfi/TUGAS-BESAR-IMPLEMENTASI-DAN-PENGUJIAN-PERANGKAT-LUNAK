@@ -63,3 +63,51 @@
 .modal-content {
   animation: scale-in 0.2s ease-out;
 }
+
+/* Cetak / simpan PDF: hanya isi halaman, tanpa navigasi dan notifikasi */
+@media print {
+  @page {
+    size: A4;
+    margin: 12mm;
+  }
+
+  body,
+  .report-page {
+    @apply bg-white;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .report-page {
+    min-height: 0;
+    padding-bottom: 0;
+  }
+
+  .report-block {
+    box-shadow: none;
+    break-inside: avoid;
+  }
+
+  /* Tabel panjang boleh berlanjut ke halaman berikutnya, dengan judul kolom diulang */
+  .report-table {
+    break-inside: auto;
+    overflow: visible;
+  }
+
+  .report-table thead {
+    display: table-header-group;
+  }
+
+  .report-table th,
+  .report-table td {
+    padding: 4px 6px;
+  }
+
+  .report-table tr {
+    break-inside: avoid;
+  }
+}

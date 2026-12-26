@@ -27,11 +27,11 @@ const STATUS_TO_API = {
   [ORDER_STATUS.DIBATALKAN]: "DIBATALKAN",
 };
 
-const API_TO_STATUS = Object.fromEntries(
+export const API_TO_STATUS = Object.fromEntries(
   Object.entries(STATUS_TO_API).map(([label, code]) => [code, label])
 );
 
-const API_TO_PAY_STATUS = {
+export const API_TO_PAY_STATUS = {
   PENDING: PAYMENT_STATUS.BELUM_BAYAR,
   PAID: PAYMENT_STATUS.LUNAS,
   CANCELLED: PAYMENT_STATUS.DIBATALKAN,
