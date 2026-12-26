@@ -26,6 +26,7 @@ import {
   ACTIVE_STATUSES,
   LOW_STOCK_THRESHOLD,
   ORDER_STATUS,
+  PAYMENT_STATUS,
   STORAGE_KEYS,
   paymentMethodLabel,
 } from "../../models/constants";
@@ -111,10 +112,11 @@ export default function EmployeeDashboardPage() {
         getCurrentStatus(o) !== ORDER_STATUS.MENUNGGU
     );
     const completed = allOrders.filter((o) => getCurrentStatus(o) === ORDER_STATUS.SELESAI);
-    const revenue = completed.reduce((sum, o) => sum + Number(o.totalPrice || 0), 0);
+    const paid = completed.filter((o) => o.payment.status === PAYMENT_STATUS.LUNAS);
+    const revenue = paid.reduce((sum, o) => sum + Number(o.totalPrice || 0), 0);
     const lowMenus = (menus.data || []).filter((m) => m.stock <= LOW_STOCK_THRESHOLD);
     const lowMaterials = (materials.data || []).filter((m) => m.quantity <= LOW_STOCK_THRESHOLD);
-    return { incoming, active, completed, revenue, lowMenus, lowMaterials };
+    return { incoming, active, paid, revenue, lowMenus, lowMaterials };
   }, [orders.data, menus.data, materials.data]);
 
   const handleAccept = async (orderId) => {
@@ -372,9 +374,10 @@ export default function EmployeeDashboardPage() {
               <StatCard
                 label="Pendapatan Selesai"
                 value={formatRupiah(stats.revenue)}
-                hint={`Dari ${stats.completed.length} pesanan selesai`}
+                hint={`Dari ${stats.paid.length} pesanan selesai dan lunas · Lihat laporan harian`}
                 icon={Wallet}
                 accent="bg-emerald-100 text-emerald-700"
+                to="/pegawai/laporan"
               />
               <StatCard
                 label="Rata-rata Rating"

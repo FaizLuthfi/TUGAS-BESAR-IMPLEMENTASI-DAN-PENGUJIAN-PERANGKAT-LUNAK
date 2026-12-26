@@ -14,6 +14,7 @@ import {
   LogOut,
   Menu as MenuIcon,
   PackagePlus,
+  ReceiptText,
   ShoppingCart,
   Trash2,
   User,
@@ -46,6 +47,8 @@ const EMPLOYEE_LINKS = [
   { to: "/pegawai/akun", label: "Akun", icon: User },
 ];
 
+const REPORT_LINK = { to: "/pegawai/laporan", label: "Laporan", icon: ReceiptText };
+
 export default function Navbar() {
   const { user, isCustomer, isEmployee, logout } = useAuth();
   const { totalItems } = useCart();
@@ -64,6 +67,8 @@ export default function Navbar() {
   }, []);
 
   const links = isEmployee ? EMPLOYEE_LINKS : CUSTOMER_LINKS;
+  // Menu atas pegawai sudah penuh; di layar lebar Laporan dibuka dari dashboard.
+  const mobileLinks = isEmployee ? [...links, REPORT_LINK] : links;
 
   const theme = isEmployee
     ? {
@@ -236,7 +241,7 @@ export default function Navbar() {
       {mobileOpen && (
         <div className={`border-t px-4 pb-4 pt-2 lg:hidden ${theme.mobile}`}>
           <nav className="flex flex-col gap-1">
-            {links.map(({ to, label, icon: Icon, end }) => (
+            {mobileLinks.map(({ to, label, icon: Icon, end }) => (
               <NavLink
                 key={to}
                 to={to}

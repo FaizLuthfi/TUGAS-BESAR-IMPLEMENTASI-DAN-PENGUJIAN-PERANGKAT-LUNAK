@@ -40,6 +40,11 @@ npm run dev
 Buka http://localhost:5173. Untuk melihat tampilan tanpa backend, salin `.env.example` menjadi `.env`
 dan isi `VITE_USE_MOCK=true` (data hanya tersimpan di browser).
 
+## Laporan harian
+
+Pegawai membuka laporan dari kartu **Pendapatan Selesai** di dashboard (`/pegawai/laporan`). Hari dihitung
+dalam WIB berdasarkan waktu pesanan dibuat, dan pendapatan hanya dari pesanan yang selesai dan lunas.
+
 ## Pengujian
 
 Siapkan database terpisah yang namanya mengandung `test`. **Isinya dihapus setiap pengujian.**

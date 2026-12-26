@@ -28,6 +28,7 @@ EMPLOYEE_ONLY = [
     ("GET", "/api/employee/orders/1"),
     ("POST", "/api/employee/orders/1/accept"),
     ("PATCH", "/api/employee/orders/1/status"),
+    ("GET", "/api/employee/reports/daily"),
     ("GET", "/api/feedback/summary"),
 ]
 
